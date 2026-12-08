@@ -1,0 +1,5 @@
+.env
+.claude/
+*.docx
+*.pptx
+node_modules/

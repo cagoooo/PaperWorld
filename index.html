@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>走讀魚鄉｜石門國小「水與文化」紙雕走讀世界</title>
+<meta name="description" content="把桃園市龍潭區石門國小周邊做成一座立體紙雕世界：跟著剪紙小人走六條年級走讀路線，認識活魚街、客家文化館、石門水庫、三坑老街與清水坑。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
+<meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線一次看懂。">
+<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.png">
+<meta property="og:url" content="https://cagoooo.github.io/PaperWorld/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#c8463a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<link rel="stylesheet" href="css/style.css?v=1.0.0">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<!-- ============ 紙雕世界 ============ -->
+<section id="hero" aria-label="石門紙雕走讀世界">
+  <div id="sky"></div>
+  <div id="stage"></div>
+
+  <header class="ttl paper">
+    <span class="ttl__stamp">石門國小</span>
+    <div>
+      <h1>走讀魚鄉</h1>
+      <p>「水與文化」紙雕走讀世界</p>
+    </div>
+  </header>
+
+  <nav class="routes paper" aria-label="選擇走讀路線">
+    <button class="chip is-on" data-route="">🗺️ 全覽</button>
+  </nav>
+
+  <aside id="pop" class="pop paper" hidden aria-live="polite">
+    <button class="pop__x" aria-label="關閉說明">✕</button>
+    <div class="pop__kick"></div>
+    <h2 class="pop__name"></h2>
+    <p class="pop__desc"></p>
+    <div class="pop__quest"><b>🔍 走讀任務</b><span></span></div>
+    <div class="pop__acts">
+      <a class="btn btn--map" target="_blank" rel="noopener">📍 Google 地圖</a>
+      <button class="btn btn--more">看地圖位置 ↓</button>
+    </div>
+    <small class="pop__note"></small>
+  </aside>
+
+  <div id="dock" class="dock paper" hidden>
+    <div class="dock__head"><b class="dock__title"></b><span class="dock__face"></span></div>
+    <div class="dock__route"><div class="dock__line"><i class="dock__fill"></i></div><div class="dock__stops"></div></div>
+    <div class="dock__ctl">
+      <button class="ctl" data-act="prev" aria-label="上一站">◀</button>
+      <button class="ctl ctl--main" data-act="play">⏸ 暫停</button>
+      <button class="ctl" data-act="next" aria-label="下一站">▶</button>
+      <button class="ctl ctl--sm" data-act="view">🔭 俯瞰</button>
+    </div>
+  </div>
+
+  <div class="hint paper" id="hint">拖曳旋轉・滾輪縮放・點立牌看介紹</div>
+  <a class="scroll-cue" href="#courses">往下看課程與地圖 <span>↓</span></a>
+  <div id="loading"><div class="loading__fold"></div><p>正在剪紙、摺山、鋪河流……</p></div>
+</section>
+
+<main>
+  <!-- ============ 三大面向 × 六條路線 ============ -->
+  <section id="courses" class="sec">
+    <div class="wrap">
+      <header class="sec__head">
+        <span class="sec__kick">走讀面向</span>
+        <h2>三個面向，六條年級路線</h2>
+        <p>從一年級到六年級，走讀的範圍從學校旁的鄰舍，一路延伸到石門水庫和客庄老街。每個年級都有自己的「讀」法。</p>
+      </header>
+      <div class="faces" id="faces"></div>
+      <div class="routecards" id="routecards"></div>
+    </div>
+  </section>
+
+  <!-- ============ 地圖 ============ -->
+  <section id="map-sec" class="sec sec--kraft">
+    <div class="wrap">
+      <header class="sec__head">
+        <span class="sec__kick">走讀地圖</span>
+        <h2>真實地圖上的走讀景點</h2>
+        <p>上方的紙雕世界是「造景」，為了好看把擠在一起的景點稍微推開；這裡是真實位置。點景點可以看 Google 地圖、街景與導航。</p>
+      </header>
+      <div class="mapfilter" id="mapfilter" role="group" aria-label="地圖路線篩選"></div>
+      <div class="mapbox">
+        <div id="map" class="paper" aria-label="走讀景點地圖"></div>
+        <aside class="mapside paper" id="mapside">
+          <div class="mapside__list" id="spotlist"></div>
+          <div class="mapside__detail" id="spotdetail" hidden></div>
+        </aside>
+      </div>
+      <p class="mapnote">📌 標示「約略位置」的景點座標為推估，實際走讀請以現場與老師帶隊為準；路線線條為景點間的示意連線，不是實際步行道路。</p>
+    </div>
+  </section>
+
+  <!-- ============ 課程理念 ============ -->
+  <section id="idea" class="sec">
+    <div class="wrap">
+      <header class="sec__head">
+        <span class="sec__kick">課程理念</span>
+        <h2>從走（覺）、到讀（知）、能行動（行與思）</h2>
+        <p>秉持「學習者中心」，連結在地自然環境、歷史文化特色與社區資源，走出教室，在真實的環境裡學習。</p>
+      </header>
+
+      <div class="steps">
+        <div class="step paper"><span class="step__n">走</span><h3>覺察</h3><p>用五感走進社區：看、聽、聞、摸，發現生活環境裡的大小事。</p></div>
+        <div class="step paper"><span class="step__n">讀</span><h3>理解</h3><p>閱讀地圖、解說牌、石碑、史料與地景，運用閱讀理解策略深化認知。</p></div>
+        <div class="step paper"><span class="step__n">行</span><h3>行動與思考</h3><p>分組解說、製作海報與小書，把學到的說給別人聽，並思考解決方法。</p></div>
+      </div>
+
+      <div class="goals">
+        <h3>課程目標</h3>
+        <ol>
+          <li>讓學科領域知識連結生活環境，進行真實的學習，落實 108 新課綱精神。</li>
+          <li>進行「框架外的學習」，跨越校園的邊界，用社區的自然環境與人文資源豐富學習經驗。</li>
+          <li>透過自然探索、歷史踏查與人際互動，從「實境學」連結「五感體驗」。</li>
+          <li>延伸學校課程的認知與體驗，活化教師教學設計與學生學習樣態。</li>
+        </ol>
+      </div>
+
+      <div class="addie">
+        <h3>課程發展：ADDIE 模式</h3>
+        <div class="addie__row">
+          <div class="addie__c"><b>分析</b><span>確立課程目標</span></div>
+          <div class="addie__c"><b>設計</b><span>三大走讀面向</span></div>
+          <div class="addie__c"><b>發展</b><span>六條年級路線</span></div>
+          <div class="addie__c"><b>實施</b><span>各年級走讀踏查</span></div>
+          <div class="addie__c"><b>評鑑</b><span>學習單、海報、回饋</span></div>
+        </div>
+      </div>
+
+      <div class="timeline">
+        <h3>一路走來的脈絡</h3>
+        <ol class="tl">
+          <li><b>104–105 學年</b><em>特色學校</em><span>鱻游學海・「ㄏㄨㄚˋ」石門：發展四套主題課程與三條校園周邊走讀路線。</span></li>
+          <li><b>106 學年</b><em>戶外走讀</em><span>申請教育部戶外教育方案，走讀範圍延伸到石門水庫。</span></li>
+          <li><b>106–108 學年</b><em>客庄遊學</em><span>桃園客庄聚落主題遊學：活魚街、石板古道、石門大圳、三坑老街、永福宮。</span></li>
+          <li><b>109 學年起</b><em>水與文化</em><span>以水為中心往外擴散，校內做特色課程，校外透過走讀踏入社區。</span></li>
+        </ol>
+      </div>
+
+      <div class="literacy">
+        <div class="paper lit"><h4>核心素養</h4>
+          <p><b>社-E-A2</b>　敏覺居住地方的社會、自然與人文環境變遷，關注生活問題及其影響，並思考解決方法。</p>
+          <p><b>社-E-B1</b>　透過語言、文字及圖像等表徵符號，理解人類生活的豐富面貌，並能解釋相關訊息，促進相互理解。</p></div>
+        <div class="paper lit"><h4>議題融入（戶外教育）</h4>
+          <p><b>戶 E1</b>　善用教室外、戶外及校外教學，認識生活環境（自然或人為）。</p>
+          <p><b>戶 E7</b>　參加校外教學活動，認識地方環境，如生態、環保、地質、文化等的戶外學習。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 評量 ============ -->
+  <section id="assess" class="sec sec--kraft">
+    <div class="wrap">
+      <header class="sec__head">
+        <span class="sec__kick">評量與回饋</span>
+        <h2>走完之後，怎麼知道學會了？</h2>
+        <p>學習單、紙本海報與口頭分享、線上回饋，加上聆聽、討論與分享。四、六年級以分組解說的評分規準，讓學生知道怎樣算「說得好」。</p>
+      </header>
+      <div class="rubric paper">
+        <h3>四、六年級分組解說評分規準</h3>
+        <div class="table-scroll">
+        <table>
+          <thead><tr><th>面向</th><th>傑出</th><th>優良</th><th>尚可</th><th>加油</th></tr></thead>
+          <tbody>
+            <tr><th>主題的歷史發展 40%</th><td>能以 6W 輔助，清楚說出景點的歷史發展</td><td>能以 6W 輔助，大略說出景點的歷史發展</td><td>景點的歷史發展述說不清楚</td><td>無法清楚交代景點的歷史發展</td></tr>
+            <tr><th>主題的特色 30%</th><td>清楚並分兩項以上介紹景點的特色</td><td>清楚介紹一項景點的特色</td><td>約略介紹景點特色</td><td>簡短帶過，說不清楚景點特色</td></tr>
+            <tr><th>海報、台風、態度、音量 30%</th><td>海報圖文並茂、台風穩健、態度合宜、音量適中並能設計互動</td><td>左列事項缺一項欠佳</td><td>左列事項缺二項欠佳</td><td>左列事項缺三項欠佳</td></tr>
+          </tbody>
+        </table>
+        </div>
+      </div>
+      <div class="reflect">
+        <div class="paper refl"><span>✏️</span><p>用彩色筆畫出今天行走的路線。</p></div>
+        <div class="paper refl"><span>💡</span><p>用一句話記錄今天讓我印象最深刻的事情。</p></div>
+        <div class="paper refl"><span>💌</span><p>我想對今天帶我們走讀的老師說……</p></div>
+      </div>
+      <blockquote class="motto">一個人走很快，一群人走很遠。<cite>— 石門走讀總動員：主任組長一起來，看前看後維秩序，師生共學樂遊遊</cite></blockquote>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <div class="footer-brand"><img src="favicon.svg" alt="" width="48" height="48">
+      <div><strong>走讀魚鄉・紙雕世界</strong><span>石門國小「水與文化」走讀課程的互動介紹網站</span></div></div>
+    <ul class="footer-points">
+      <li><span class="fp-icon">✂️</span><div><strong>紙雕造景</strong><small>所有景物都是程式即時剪出的紙片，非實景照片</small></div></li>
+      <li><span class="fp-icon">🗺️</span><div><strong>地圖資料</strong><small>底圖 © OpenStreetMap 貢獻者；導航連到 Google 地圖</small></div></li>
+      <li><span class="fp-icon">📚</span><div><strong>課程來源</strong><small>石門國小學務處「水與文化」走讀石門課程計畫</small></div></li>
+    </ul>
+    <nav class="footer-links" aria-label="快速連結">
+      <a class="footer-link" href="#hero">✂️ 紙雕世界</a>
+      <a class="footer-link" href="#courses">🚶 六條路線</a>
+      <a class="footer-link" href="#map-sec">🗺️ 走讀地圖</a>
+      <a class="footer-link" href="#idea">💡 課程理念</a>
+    </nav>
+  </div>
+  <div class="footer-bottom">
+    <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
+      <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
+      <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
+    <p class="version-tag">v1.0.0</p>
+  </div>
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script type="module" src="js/main.js?v=1.0.0"></script>
+</body>
+</html>

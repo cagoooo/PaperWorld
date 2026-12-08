@@ -1,0 +1,211 @@
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL } from './data.js';
+import { createWorld } from './world.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const routesOf = (id) => ROUTES.filter((r) => r.stops.includes(id));
+const gmapSearch = (s) => `https://www.google.com/maps/search/?api=1&query=${s.approx ? encodeURIComponent(s.name + ' 龍潭') : `${s.lat},${s.lng}`}`;
+const gmapEmbed = (s) => `https://maps.google.com/maps?q=${s.lat},${s.lng}&z=17&hl=zh-TW&output=embed`;
+const gmapDir = (s) => `https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=walking`;
+const gmapPano = (s) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${s.lat},${s.lng}`;
+const routeDir = (r) => {
+  const pts = r.stops.map((id) => `${SPOTS[id].lat},${SPOTS[id].lng}`);
+  const mode = r.bus ? 'driving' : 'walking';
+  return `https://www.google.com/maps/dir/?api=1&origin=${SCHOOL.lat},${SCHOOL.lng}&destination=${pts.at(-1)}&waypoints=${encodeURIComponent(pts.slice(0, -1).join('|'))}&travelmode=${mode}`;
+};
+
+// ---------- 說明卡 ----------
+const pop = $('#pop');
+function showPop(id, extra = '') {
+  const s = SPOTS[id]; if (!s) return;
+  const rs = routesOf(id), color = rs[0] ? FACES[rs[0].face].color : '#c8463a';
+  pop.style.setProperty('--c', color);
+  $('.pop__kick', pop).textContent = extra || (rs.length ? rs.map((r) => `${r.grade}・${r.mode}`).join('　') : '走讀出發點');
+  $('.pop__name', pop).textContent = s.name;
+  $('.pop__desc', pop).textContent = s.desc;
+  $('.pop__quest span', pop).textContent = s.quest;
+  $('.btn--map', pop).href = gmapSearch(s);
+  $('.pop__note', pop).textContent = s.approx ? '📌 此景點為約略位置；說明文字供教學參考，請以現場解說為準。' : '說明文字供教學參考，請以現場解說牌為準。';
+  pop.hidden = false; pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
+  pop.dataset.spot = id;
+}
+$('.pop__x', pop).onclick = () => { pop.hidden = true; };
+$('.btn--more', pop).onclick = () => { selectMapSpot(pop.dataset.spot, true); };
+
+// ---------- 路線選單與下方進度列 ----------
+const nav = $('.routes'), dock = $('#dock');
+ROUTES.forEach((r) => {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.dataset.route = r.id; b.style.setProperty('--c', r.color);
+  b.innerHTML = `<b>${r.short}</b>${r.mode}・${esc(r.title)}`;
+  nav.append(b);
+});
+let world;
+nav.addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) chooseRoute(b.dataset.route); });
+
+function chooseRoute(id, scroll = false) {
+  nav.querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-on', c.dataset.route === (id || '')));
+  const on = nav.querySelector('.chip.is-on'); if (on) nav.scrollTo({ left: on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
+  const r = ROUTES.find((x) => x.id === id);
+  document.body.classList.toggle('routing', !!r);
+  pop.hidden = true;
+  if (scroll) document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
+  if (!r) { dock.hidden = true; world?.setRoute(null); return; }
+  dock.hidden = false; dock.style.setProperty('--c', r.color);
+  $('.dock__title', dock).textContent = `${r.grade}　${r.mode}－${r.title}`;
+  $('.dock__face', dock).textContent = `${FACES[r.face].icon} ${FACES[r.face].name}${r.bus ? '・搭車前往' : '・從學校走路出發'}`;
+  const st = $('.dock__stops', dock); st.innerHTML = '';
+  r.stops.forEach((sid, i) => {
+    const b = document.createElement('button'); b.className = 'stop'; b.style.left = `${((i + 1) / (r.stops.length + 0.4)) * 100}%`;
+    b.innerHTML = `<i>${i + 1}</i><span>${esc(SPOTS[sid].name)}</span>`; b.title = SPOTS[sid].name;
+    b.onclick = () => { world.pause(); world.goStop(i); };
+    st.append(b);
+  });
+  world?.setRoute(id);
+  setPlayLabel(true);
+}
+function setPlayLabel(p) { $('[data-act=play]', dock).textContent = p ? '⏸ 暫停' : '▶ 自動走讀'; }
+dock.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-act]')?.dataset.act; if (!a || !world) return;
+  if (a === 'play') setPlayLabel(world.toggle());
+  if (a === 'next') { world.next(); setPlayLabel(false); }
+  if (a === 'prev') { world.prev(); setPlayLabel(false); }
+  if (a === 'view') { const b = e.target.closest('[data-act]'); if (b.dataset.mode === 'ov') { world.followMe(); b.dataset.mode = ''; b.textContent = '🔭 俯瞰'; } else { world.overview(); b.dataset.mode = 'ov'; b.textContent = '🚶 跟著走'; } }
+});
+function onProgress(p) {
+  if (!p) return;
+  const r = p.route, n = r.stops.length;
+  $('.dock__fill', dock).style.width = `${Math.min(100, p.frac * 100 * (n / (n + 0.4)) + (p.frac < 1 ? 0 : 0))}%`;
+  dock.querySelectorAll('.stop').forEach((b, i) => { b.classList.toggle('seen', i <= p.stopIdx); b.classList.toggle('cur', i === p.stopIdx); });
+  if (p.playing === false && p.frac >= 0.999) setPlayLabel(false);
+}
+
+// 鍵盤：← → 換站、空白鍵暫停
+addEventListener('keydown', (e) => {
+  if (!world?.route || e.target.closest('input,textarea')) return;
+  const r = document.getElementById('hero').getBoundingClientRect(); if (r.bottom < 100) return;
+  if (e.key === 'ArrowRight') { world.next(); setPlayLabel(false); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { world.prev(); setPlayLabel(false); e.preventDefault(); }
+  if (e.key === ' ') { setPlayLabel(world.toggle()); e.preventDefault(); }
+  if (e.key === 'Escape') pop.hidden = true;
+});
+
+// ---------- 面向與路線卡 ----------
+$('#faces').innerHTML = Object.values(FACES).map((f) => `<div class="face paper" style="--c:${f.color}"><h3><span>${f.icon}</span>${f.name}</h3><p>${f.desc}</p></div>`).join('');
+const order = ['g1', 'g2', 'g3', 'g5', 'g4', 'g6'];
+$('#routecards').innerHTML = order.map((id) => {
+  const r = ROUTES.find((x) => x.id === id), f = FACES[r.face];
+  return `<article class="rc paper" style="--c:${r.color}">
+    <div class="rc__top"><div class="rc__grade">${f.icon} ${f.name}｜${r.grade}</div><h3 class="rc__title"><small>${r.mode}</small>${esc(r.title)}</h3></div>
+    <div class="rc__body">
+      <div class="rc__chain"><span>🏫 學校</span>${r.stops.map((s) => `<em>→</em><span>${esc(SPOTS[s].name)}</span>`).join('')}</div>
+      <div class="rc__tags">${r.features.map((t) => `<span>${esc(t)}</span>`).join('')}</div>
+      <dl>
+        <dt>閱讀文本</dt><dd>${r.texts}</dd>
+        <dt>教學活動</dt><dd>${r.method}</dd>
+        <dt>閱讀策略</dt><dd>${r.strategy.join('、')}</dd>
+        <dt>外部資源</dt><dd>${r.resource}</dd>
+        <dt>表現任務</dt><dd>${r.task}</dd>
+        <dt>成果檢核</dt><dd>${r.check}</dd>
+      </dl>
+      <div class="rc__acts">
+        <button class="btn btn--go" data-go="${r.id}">✂️ 在紙雕世界走一次</button>
+        <button class="btn" data-map="${r.id}">🗺️ 看地圖</button>
+        <a class="btn" href="${routeDir(r)}" target="_blank" rel="noopener">🧭 Google 路線</a>
+      </div>
+    </div></article>`;
+}).join('') + '';
+$('#routecards').insertAdjacentHTML('afterend', `<div class="eec paper"><h3>💧 五年級：石門水庫環境教育館四套課程（依班級分組）</h3><div class="eec__grid">${EEC_COURSES.map((c) => `<div><b>${c.name}</b><p>${c.text}</p></div>`).join('')}</div></div>`);
+$('#routecards').addEventListener('click', (e) => {
+  const go = e.target.closest('[data-go]'), mp = e.target.closest('[data-map]');
+  if (go) chooseRoute(go.dataset.go, true);
+  if (mp) { setMapFilter(mp.dataset.map); document.getElementById('map-sec').scrollIntoView({ behavior: 'smooth' }); }
+});
+
+// ---------- Leaflet 地圖 ----------
+let map, markers = {}, lines = {}, mapFilter = '';
+function initMap() {
+  if (!window.L) { $('#map').innerHTML = '<p style="padding:20px">地圖載入失敗，請檢查網路連線。</p>'; return; }
+  map = L.map('map', { scrollWheelZoom: false, zoomControl: true }).setView([24.830, 121.244], 14);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> 貢獻者' }).addTo(map);
+  map.on('focus', () => map.scrollWheelZoom.enable()); map.on('blur', () => map.scrollWheelZoom.disable());
+  ROUTES.forEach((r) => {
+    const pts = [[SCHOOL.lat, SCHOOL.lng], ...r.stops.map((id) => [SPOTS[id].lat, SPOTS[id].lng])];
+    lines[r.id] = L.polyline(pts, { color: r.color, weight: 5, opacity: 0.85, dashArray: r.bus ? '2 10' : '10 8', lineCap: 'round' }).addTo(map)
+      .bindTooltip(`${r.grade}・${r.title}`, { sticky: true });
+  });
+  Object.entries(SPOTS).forEach(([id, s]) => {
+    const rs = routesOf(id), c = id === 'school' ? '#c8463a' : FACES[rs[0].face].color;
+    const icon = L.divIcon({ className: '', html: `<div class="pin ${id === 'school' ? 'pin--school' : ''}" style="--c:${c}"><b>${id === 'school' ? '🏫' : rs.map((r) => r.short).join('')}</b></div>`, iconSize: [34, 34], iconAnchor: [17, 34] });
+    markers[id] = L.marker([s.lat, s.lng], { icon, title: s.name, riseOnHover: true }).addTo(map).on('click', () => selectMapSpot(id));
+  });
+  renderList();
+}
+function setMapFilter(id) {
+  mapFilter = id || '';
+  $('#mapfilter').querySelectorAll('.chip').forEach((c) => c.classList.toggle('is-on', c.dataset.f === mapFilter));
+  if (!map) return;
+  const vis = new Set(mapFilter ? ['school', ...ROUTES.find((r) => r.id === mapFilter).stops] : Object.keys(SPOTS));
+  Object.entries(markers).forEach(([id, m]) => (vis.has(id) ? m.addTo(map) : m.remove()));
+  Object.entries(lines).forEach(([rid, l]) => (!mapFilter || rid === mapFilter ? l.addTo(map) : l.remove()));
+  map.fitBounds(L.latLngBounds([...vis].map((id) => [SPOTS[id].lat, SPOTS[id].lng])).pad(0.15));
+  $('#spotdetail').hidden = true; $('#spotlist').hidden = false;
+  renderList();
+}
+$('#mapfilter').innerHTML = `<button class="chip is-on" data-f="">全部景點</button>` + ROUTES.map((r) => `<button class="chip" data-f="${r.id}" style="--c:${r.color}"><b>${r.short}</b>${r.title}</button>`).join('');
+$('#mapfilter').addEventListener('click', (e) => { const b = e.target.closest('.chip'); if (b) setMapFilter(b.dataset.f); });
+
+function renderList() {
+  const groups = mapFilter ? ROUTES.filter((r) => r.id === mapFilter) : ROUTES;
+  $('#spotlist').innerHTML = `<button class="sl__item" data-id="school" style="--c:#c8463a"><i>🏫</i><span>石門國小<br><small>所有路線的出發點</small></span></button>` +
+    groups.map((r) => `<div class="sl__grp" style="--c:${r.color}">${r.grade}・${r.mode}－${r.title}</div>` +
+      r.stops.map((id, i) => `<button class="sl__item" data-id="${id}" style="--c:${r.color}"><i>${i + 1}</i><span>${esc(SPOTS[id].name)}${SPOTS[id].approx ? ' <span class="approx">約略位置</span>' : ''}</span></button>`).join('')).join('');
+}
+$('#spotlist').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (b) selectMapSpot(b.dataset.id); });
+
+function selectMapSpot(id, scroll = false) {
+  const s = SPOTS[id]; if (!s) return;
+  if (scroll) document.getElementById('map-sec').scrollIntoView({ behavior: 'smooth' });
+  const rs = routesOf(id), c = rs[0] ? FACES[rs[0].face].color : '#c8463a';
+  const d = $('#spotdetail'); d.style.setProperty('--c', c);
+  d.innerHTML = `<button class="back">← 回景點清單</button>
+    <h3>${esc(s.name)}</h3>
+    <div class="tags">${rs.length ? rs.map((r) => `<span style="background:${r.color}">${r.grade}・${r.mode}</span>`).join('') : '<span>走讀出發點</span>'}${s.approx ? '<span class="approx">約略位置</span>' : ''}</div>
+    <p>${esc(s.desc)}</p>
+    <p><b>🔍 走讀任務：</b>${esc(s.quest)}</p>
+    <iframe loading="lazy" title="${esc(s.name)} Google 地圖" src="${gmapEmbed(s)}" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    <div class="acts">
+      <a class="btn btn--map" style="--c:${c}" href="${gmapSearch(s)}" target="_blank" rel="noopener">📍 Google 地圖</a>
+      <a class="btn" href="${gmapPano(s)}" target="_blank" rel="noopener">👀 街景</a>
+      <a class="btn" href="${gmapDir(s)}" target="_blank" rel="noopener">🧭 導航過去</a>
+      <button class="btn" data-world="${id}">✂️ 紙雕世界</button>
+    </div>`;
+  d.hidden = false; $('#spotlist').hidden = true;
+  $('.back', d).onclick = () => { d.hidden = true; $('#spotlist').hidden = false; };
+  $('[data-world]', d).onclick = () => { document.getElementById('hero').scrollIntoView({ behavior: 'smooth' }); world?.focusSpot(id); showPop(id); };
+  if (map) { map.flyTo([s.lat, s.lng], 16, { duration: 0.8 }); markers[id]?.addTo(map); }
+}
+
+// ---------- 啟動 ----------
+(async () => {
+  try { await Promise.race([Promise.all(['900 50px "Noto Serif TC"', '900 20px "Noto Sans TC"'].map((f) => document.fonts.load(f, '石門走讀'))), new Promise((r) => setTimeout(r, 3500))]); } catch { /* 字型載入失敗就用系統字 */ }
+  try {
+    world = createWorld($('#stage'), {
+      onSelect: (id) => showPop(id),
+      onArrive: (id, i) => {
+        showPop(id, `第 ${i + 1} 站｜${world?.route?.grade ?? ''}・${world?.route?.mode ?? ''}`);
+        // 手機畫面小：小人繼續走時自動收起說明卡，才看得到下方進度列
+        if (innerWidth < 900) setTimeout(() => { if (pop.dataset.spot === id && world.isPlaying()) pop.hidden = true; }, 4200);
+      },
+      onProgress,
+    });
+  } catch (err) {
+    console.error(err);
+    $('#stage').innerHTML = '<p style="position:absolute;inset:auto 0 40% 0;text-align:center;font-weight:700">這台裝置無法顯示 3D 紙雕世界，請往下看課程與地圖。</p>';
+  }
+  $('#loading').classList.add('done');
+  const fromHash = location.hash.match(/^#route-(g\d)$/);
+  if (fromHash) chooseRoute(fromHash[1]);
+})();
+initMap();
