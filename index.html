@@ -5,20 +5,38 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>走讀魚鄉｜石門國小「水與文化」紙雕走讀世界</title>
 <meta name="description" content="把桃園市龍潭區石門國小周邊做成一座立體紙雕世界：跟著剪紙小人走六條年級走讀路線，認識活魚街、客家文化館、石門水庫、三坑老街與清水坑。">
+<meta name="app-version" content="1.2.0">
+<link rel="canonical" href="https://cagoooo.github.io/PaperWorld/">
+<!-- 社群分享（LINE／Facebook／Threads／X） -->
 <meta property="og:type" content="website">
-<meta property="og:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
-<meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線一次看懂。">
-<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.png">
+<meta property="og:site_name" content="走讀魚鄉・石門國小">
+<meta property="og:locale" content="zh_TW">
+<meta property="og:title" content="走讀魚鄉｜石門國小「水與文化」紙雕走讀世界">
+<meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線與真實地圖一次看懂。">
 <meta property="og:url" content="https://cagoooo.github.io/PaperWorld/">
+<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.2.0">
+<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.2.0">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="走讀魚鄉：石門國小周邊的立體紙雕走讀地圖">
 <meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
+<meta name="twitter:description" content="跟著剪紙小人走六條年級走讀路線：活魚街、客家文化館、石門水庫、三坑老街。">
+<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.2.0">
+<!-- 圖示與 PWA -->
 <meta name="theme-color" content="#c8463a">
+<meta name="apple-mobile-web-app-title" content="走讀魚鄉">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="favicon.ico" sizes="48x48">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="css/style.css?v=1.0.0">
+<link rel="stylesheet" href="css/style.css?v=1.2.0">
 <script type="importmap">
 { "imports": {
   "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
@@ -41,9 +59,48 @@
     </div>
   </header>
 
-  <nav class="routes paper" aria-label="選擇走讀路線">
+  <nav class="routes paper" aria-label="選擇走讀路線" hidden>
     <button class="chip is-on" data-route="">🗺️ 全覽</button>
   </nav>
+
+  <div class="tools">
+    <button class="tool paper" id="menuBtn" aria-label="打開路線選單">☰ 選單</button>
+    <button class="tool paper" id="musicBtn" aria-pressed="true" aria-label="背景音樂開關">♪ 音樂開</button>
+  </div>
+
+  <div id="status" class="status paper" hidden aria-live="polite"><span class="status__icon">🚶</span><div><small class="status__k"></small><b class="status__v"></b></div></div>
+
+  <div id="chooser" class="chooser" role="dialog" aria-modal="false" aria-labelledby="chooserTitle">
+    <div class="chooser__card paper">
+      <div class="chooser__head">
+        <span class="ttl__stamp">石門國小</span>
+        <div>
+          <h2 id="chooserTitle">走讀魚鄉</h2>
+          <p>翻開紙雕繪本，跟著黃帽小同學，從學校出發認識石門的水與文化。選一條路線開始吧！</p>
+        </div>
+      </div>
+      <div class="chooser__grid" id="chooserGrid"></div>
+      <div class="chooser__foot">
+        <button class="btn" id="freeBtn">🗺️ 自由逛逛（全覽，可點立牌）</button>
+        <a class="btn" href="#courses" id="toCourses">📖 往下看課程與地圖</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="finish" class="finish paper" hidden role="dialog" aria-labelledby="finishTitle">
+    <div class="finish__fx" aria-hidden="true">🎉</div>
+    <h2 id="finishTitle"></h2>
+    <p class="finish__txt"></p>
+    <p class="finish__task"></p>
+    <div class="finish__acts">
+      <button class="btn btn--map" data-fin="again">🔁 再走一次</button>
+      <button class="btn" data-fin="menu">☰ 換一條路線</button>
+      <a class="btn" href="#courses" data-fin="down">📖 看課程內容</a>
+    </div>
+    <small class="finish__count"></small>
+  </div>
+
+  <audio id="bgm" src="audio/bgm.mp3" loop preload="none"></audio>
 
   <aside id="pop" class="pop paper" hidden aria-live="polite">
     <button class="pop__x" aria-label="關閉說明">✕</button>
@@ -216,11 +273,12 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
-    <p class="version-tag">v1.0.0</p>
+    <p class="version-tag">v1.2.0</p>
   </div>
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script type="module" src="js/main.js?v=1.0.0"></script>
+<script type="module" src="js/main.js?v=1.2.0"></script>
+<script src="js/sw-register.js?v=1.2.0" defer></script>
 </body>
 </html>

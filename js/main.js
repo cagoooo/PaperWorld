@@ -31,6 +31,15 @@ function showPop(id, extra = '') {
   pop.dataset.spot = id;
 }
 $('.pop__x', pop).onclick = () => { pop.hidden = true; };
+function syncInset() {
+  if (!world) return;
+  const w = innerWidth, dk = dock.hidden ? 0 : dock.offsetHeight;
+  if (pop.hidden) return world.setInset(0, dk * 0.42);   // 下方有進度列時，主角往上挪一點
+  if (w > 900) world.setInset(Math.min(210, w * 0.16), 0);
+  else world.setInset(0, Math.min(190, pop.offsetHeight * 0.5));
+}
+new MutationObserver(syncInset).observe(pop, { attributes: true, attributeFilter: ['hidden'] });
+addEventListener('resize', syncInset);
 $('.btn--more', pop).onclick = () => { selectMapSpot(pop.dataset.spot, true); };
 
 // ---------- 路線選單與下方進度列 ----------
@@ -49,9 +58,11 @@ function chooseRoute(id, scroll = false) {
   const on = nav.querySelector('.chip.is-on'); if (on) nav.scrollTo({ left: on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
   const r = ROUTES.find((x) => x.id === id);
   document.body.classList.toggle('routing', !!r);
-  pop.hidden = true;
+  pop.hidden = true; hideFinish(); closeChooser();
+  statusEl.hidden = !r; if (r) statusEl.style.setProperty('--c', r.color);
   if (scroll) document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
-  if (!r) { dock.hidden = true; world?.setRoute(null); return; }
+  if (!r) { dock.hidden = true; document.body.dataset.free = '1'; world?.setRoute(null); syncInset(); return; }
+  delete document.body.dataset.free;
   dock.hidden = false; dock.style.setProperty('--c', r.color);
   $('.dock__title', dock).textContent = `${r.grade}　${r.mode}－${r.title}`;
   $('.dock__face', dock).textContent = `${FACES[r.face].icon} ${FACES[r.face].name}${r.bus ? '・搭車前往' : '・從學校走路出發'}`;
@@ -63,6 +74,7 @@ function chooseRoute(id, scroll = false) {
     st.append(b);
   });
   world?.setRoute(id);
+  resetView(); lastStatus = ''; requestAnimationFrame(syncInset);
   setPlayLabel(true);
 }
 function setPlayLabel(p) { $('[data-act=play]', dock).textContent = p ? '⏸ 暫停' : '▶ 自動走讀'; }
@@ -71,7 +83,95 @@ dock.addEventListener('click', (e) => {
   if (a === 'play') setPlayLabel(world.toggle());
   if (a === 'next') { world.next(); setPlayLabel(false); }
   if (a === 'prev') { world.prev(); setPlayLabel(false); }
-  if (a === 'view') { const b = e.target.closest('[data-act]'); if (b.dataset.mode === 'ov') { world.followMe(); b.dataset.mode = ''; b.textContent = '🔭 俯瞰'; } else { world.overview(); b.dataset.mode = 'ov'; b.textContent = '🚶 跟著走'; } }
+  if (a === 'view') { const b = e.target.closest('[data-act]'); if (b.dataset.mode === 'ov') { world.followMe(); b.dataset.mode = ''; b.textContent = '🔭 俯瞰'; } else { world.overview(); setPlayLabel(false); b.dataset.mode = 'ov'; b.textContent = '🚶 跟著走'; } }
+});
+const resetView = () => { const b = $('[data-act=view]', dock); b.dataset.mode = ''; b.textContent = '🔭 俯瞰'; };
+
+// ---------- 開場選單（像翻開繪本的目錄） ----------
+const chooser = $('#chooser');
+$('#chooserGrid').innerHTML = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'].map((id) => {
+  const r = ROUTES.find((x) => x.id === id), f = FACES[r.face];
+  return `<button class="cc" data-route="${r.id}" style="--c:${r.color}">
+    <span class="cc__no">${r.short}</span>
+    <span class="cc__grade">${r.grade}・${r.mode}　<em>${f.icon} ${f.name}</em></span>
+    <b class="cc__title">${esc(r.title)}</b>
+    <span class="cc__stops">${r.bus ? '🚌 搭車' : '🚶 走路'}・${r.stops.length} 站：${r.stops.slice(0, 3).map((s) => esc(SPOTS[s].name)).join('、')}${r.stops.length > 3 ? '…' : ''}</span>
+  </button>`;
+}).join('');
+$('#chooserGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-route]'); if (b) { music.kick(); chooseRoute(b.dataset.route); } });
+$('#freeBtn').onclick = () => { music.kick(); chooseRoute(''); closeChooser(); };
+$('#toCourses').onclick = () => closeChooser();
+function openChooser() {
+  world?.pause(); setPlayLabel(false); pop.hidden = true; hideFinish();
+  chooser.hidden = false; document.body.classList.add('choosing');
+  requestAnimationFrame(() => chooser.querySelector('.cc')?.focus({ preventScroll: true }));
+}
+function closeChooser() { chooser.hidden = true; document.body.classList.remove('choosing'); }
+$('#menuBtn').onclick = () => { if (chooser.hidden) openChooser(); else if (world?.route || document.body.dataset.free) closeChooser(); };
+
+// ---------- 背景音樂（第一次點畫面才開始播，瀏覽器規定） ----------
+const music = (() => {
+  const a = $('#bgm'), btn = $('#musicBtn'), TARGET = 0.42;
+  let on = localStorage.getItem('pw-music') !== 'off', fadeId = 0;
+  const label = () => { btn.textContent = on ? '♪ 音樂開' : '♪ 音樂關'; btn.setAttribute('aria-pressed', on); btn.classList.toggle('is-off', !on); };
+  function fade(to, ms, done) {
+    cancelAnimationFrame(fadeId); const from = a.volume, t0 = performance.now();
+    const step = (now) => { const k = Math.min(1, (now - t0) / ms); a.volume = from + (to - from) * k; if (k < 1) fadeId = requestAnimationFrame(step); else done?.(); };
+    fadeId = requestAnimationFrame(step);
+  }
+  function play() { if (!on) return; if (a.paused) { a.volume = 0; a.play().then(() => fade(TARGET, 1800)).catch(() => {}); } else fade(TARGET, 600); }
+  function stop() { fade(0, 500, () => a.pause()); }
+  btn.onclick = () => { on = !on; localStorage.setItem('pw-music', on ? 'on' : 'off'); label(); on ? play() : stop(); };
+  label();
+  const first = () => { play(); removeEventListener('pointerdown', first, true); removeEventListener('keydown', first, true); };
+  addEventListener('pointerdown', first, true); addEventListener('keydown', first, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!a.paused) a.pause(); } else if (on && a.dataset.started) play(); });
+  a.addEventListener('playing', () => { a.dataset.started = '1'; });
+  return { kick: play };
+})();
+
+// ---------- 狀態卡：下一站、再走幾步 ----------
+const statusEl = $('#status');
+let lastStatus = '';
+function onStatus(st) {
+  let icon = '🚶', k = '', v = '';
+  if (st.done) { icon = '🎉'; k = '走讀完成'; v = st.route.title; }
+  else if (st.at) { icon = '📍'; k = '抵達'; v = SPOTS[st.at].name; }
+  else if (st.next) {
+    const name = SPOTS[st.next].name;
+    if (st.bus) { icon = '🚌'; k = `搭車前往第 ${st.idx + 1} 站`; v = `${name}　約 ${(st.meters / 1000).toFixed(1)} 公里`; }
+    else { k = `下一站（第 ${st.idx + 1} 站）`; v = `${name}　再走 ${st.steps.toLocaleString()} 步`; }
+    if (!st.playing) icon = '⏸';
+  } else return;
+  const key = icon + k + v; if (key === lastStatus) return; lastStatus = key;
+  $('.status__icon', statusEl).textContent = icon; $('.status__k', statusEl).textContent = k; $('.status__v', statusEl).textContent = v;
+}
+
+// ---------- 走完：結語卡 ----------
+const finish = $('#finish');
+let finTimer = 0;
+function onFinish(r) {
+  setPlayLabel(false);
+  setTimeout(() => {
+    if (world.route !== r) return;
+    pop.hidden = true;
+    finish.style.setProperty('--c', r.color);
+    $('#finishTitle').textContent = `恭喜走完〈${r.title}〉！`;
+    $('.finish__txt', finish).textContent = `${r.grade}${r.mode}：從石門國小出發，一共走訪 ${r.stops.length} 個地方——${r.stops.map((s) => SPOTS[s].name).join('、')}。`;
+    $('.finish__task', finish).textContent = `✏️ 回到教室的任務：${r.task}`;
+    finish.hidden = false; document.body.classList.add('finishing');
+    let n = 15; const cnt = $('.finish__count', finish);
+    const tickN = () => { cnt.textContent = `${n} 秒後回到路線選單（點一下畫面就不會自動回去）`; if (n-- <= 0) { hideFinish(); openChooser(); } };
+    clearInterval(finTimer); tickN(); finTimer = setInterval(tickN, 1000);
+  }, 1200);
+}
+function hideFinish() { clearInterval(finTimer); finish.hidden = true; document.body.classList.remove('finishing'); }
+finish.addEventListener('pointerdown', () => { clearInterval(finTimer); $('.finish__count', finish).textContent = ''; });
+finish.addEventListener('click', (e) => {
+  const a = e.target.closest('[data-fin]')?.dataset.fin; if (!a) return;
+  if (a === 'again') { const id = world.route?.id; hideFinish(); chooseRoute(id); }
+  if (a === 'menu') { hideFinish(); openChooser(); }
+  if (a === 'down') hideFinish();
 });
 function onProgress(p) {
   if (!p) return;
@@ -83,12 +183,13 @@ function onProgress(p) {
 
 // 鍵盤：← → 換站、空白鍵暫停
 addEventListener('keydown', (e) => {
-  if (!world?.route || e.target.closest('input,textarea')) return;
+  if (e.target.closest('input,textarea')) return;
   const r = document.getElementById('hero').getBoundingClientRect(); if (r.bottom < 100) return;
+  if (e.key === 'Escape') { if (!pop.hidden) pop.hidden = true; else if (!finish.hidden) { hideFinish(); openChooser(); } else if (chooser.hidden) openChooser(); else if (world?.route || document.body.dataset.free) closeChooser(); return; }
+  if (!world?.route || !chooser.hidden) return;
   if (e.key === 'ArrowRight') { world.next(); setPlayLabel(false); e.preventDefault(); }
   if (e.key === 'ArrowLeft') { world.prev(); setPlayLabel(false); e.preventDefault(); }
   if (e.key === ' ') { setPlayLabel(world.toggle()); e.preventDefault(); }
-  if (e.key === 'Escape') pop.hidden = true;
 });
 
 // ---------- 面向與路線卡 ----------
@@ -183,7 +284,7 @@ function selectMapSpot(id, scroll = false) {
     </div>`;
   d.hidden = false; $('#spotlist').hidden = true;
   $('.back', d).onclick = () => { d.hidden = true; $('#spotlist').hidden = false; };
-  $('[data-world]', d).onclick = () => { document.getElementById('hero').scrollIntoView({ behavior: 'smooth' }); world?.focusSpot(id); showPop(id); };
+  $('[data-world]', d).onclick = () => { document.getElementById('hero').scrollIntoView({ behavior: 'smooth' }); closeChooser(); hideFinish(); world?.focusSpot(id); showPop(id); };
   if (map) { map.flyTo([s.lat, s.lng], 16, { duration: 0.8 }); markers[id]?.addTo(map); }
 }
 
@@ -196,9 +297,9 @@ function selectMapSpot(id, scroll = false) {
       onArrive: (id, i) => {
         showPop(id, `第 ${i + 1} 站｜${world?.route?.grade ?? ''}・${world?.route?.mode ?? ''}`);
         // 手機畫面小：小人繼續走時自動收起說明卡，才看得到下方進度列
-        if (innerWidth < 900) setTimeout(() => { if (pop.dataset.spot === id && world.isPlaying()) pop.hidden = true; }, 4200);
+        if (innerWidth < 900) setTimeout(() => { if (pop.dataset.spot === id && world.isPlaying()) pop.hidden = true; }, 5600);
       },
-      onProgress,
+      onProgress, onStatus, onFinish,
     });
   } catch (err) {
     console.error(err);
@@ -206,6 +307,6 @@ function selectMapSpot(id, scroll = false) {
   }
   $('#loading').classList.add('done');
   const fromHash = location.hash.match(/^#route-(g\d)$/);
-  if (fromHash) chooseRoute(fromHash[1]);
+  if (fromHash) chooseRoute(fromHash[1]); else openChooser();
 })();
 initMap();

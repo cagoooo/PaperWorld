@@ -46,7 +46,7 @@ function rawHeight(x, z) {
 export function heightAt(x, z) { return Math.floor(rawHeight(x, z) / STEP) * STEP; }
 const LEVEL_COLORS = ['#d9cba2', '#cbd99a', '#b8d08a', '#a3c47c', '#8db66f', '#77a564', '#62935a', '#517f50', '#456e46', '#3d6240', '#365a3a'];
 
-export function createWorld(container, { onSelect, onArrive, onProgress, onReady } = {}) {
+export function createWorld(container, { onSelect, onArrive, onProgress, onReady, onStatus, onFinish } = {}) {
   const small = Math.min(innerWidth, innerHeight) < 700;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.75 : 2));
@@ -149,12 +149,12 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   ids.forEach((id) => {
     const s = SPOTS[id], r0 = routeOf[id]?.[0], color = id === 'school' ? '#c8463a' : (r0 ? FACES[r0.face].color : '#c8463a');
     const cvs = spotCard(s.type, s.name, color);
-    const big = id === 'school' ? 6.2 : ['dam', 'hakka', 'sankeng'].includes(id) ? 5.0 : 4.2;
+    const big = id === 'school' ? 7.0 : ['dam', 'hakka', 'sankeng'].includes(id) ? 5.8 : 5.0;
     const st = standee(cvs, big);
     st.holder.position.set(P[id].x, heightAt(P[id].x, P[id].z), P[id].z);
     st.mesh.userData.spot = id;
     // 小底座
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(big * 0.36, big * 0.4, 0.18, 28), new THREE.MeshLambertMaterial({ color: '#fffaf0' }));
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(big * 0.27, big * 0.3, 0.18, 28), new THREE.MeshLambertMaterial({ color: '#fffaf0' }));
     disc.position.y = 0.04; disc.receiveShadow = true; disc.castShadow = true; st.holder.add(disc);
     cardsGroup.add(st.holder);
     cards[id] = { ...st, up: 0, target: 1, delay: Math.random() * 1.2, big, disc };
@@ -207,7 +207,10 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   const actor = new THREE.Group(); actor.add(walker.holder, bus.holder, wShadow); actor.visible = false; scene.add(actor);
 
   let route = null, curve = null, total = 0, sPos = 0, stopS = [], stopIdx = -1, playing = false, pauseT = 0, follow = false, busEnd = 0;
+  let visit = null, lastUser = -99, finished = false;
+  const VISIT_T = innerWidth < 900 ? 6.8 : 6.2;
   const schoolP = P.school;
+  controls.addEventListener('start', () => { lastUser = clock.elapsedTime; });
 
   function buildRoute(r) {
     routeGroup.clear();
@@ -241,7 +244,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     route = ROUTES.find((r) => r.id === id) || null;
     controls.autoRotate = !route;
     if (!route) {
-      routeGroup.clear(); actor.visible = false; playing = false; follow = false; stopIdx = -1;
+      routeGroup.clear(); actor.visible = false; playing = false; follow = false; stopIdx = -1; visit = null; finished = false;
       ids.forEach((k) => { cards[k].target = 1; });
       flyTo(new THREE.Vector3(2, 0, 2), new THREE.Vector3(-24, 62, 90));
       onProgress?.(null);
@@ -249,10 +252,10 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     }
     buildRoute(route);
     ids.forEach((k) => { cards[k].target = k === 'school' ? 1 : 0; cards[k].delay = 0; });
-    sPos = 0; stopIdx = -1; pauseT = 0; actor.visible = true; follow = true;
+    sPos = 0; stopIdx = -1; pauseT = 1.4; actor.visible = true; follow = true; visit = null; finished = false;
     placeActor(0);
-    const p = curve.getPointAt(0);
-    flyTo(new THREE.Vector3(p.x, 1, p.z), new THREE.Vector3(p.x - 6, 15, p.z + 20));
+    const p = actor.position;
+    flyTo(new THREE.Vector3(p.x, p.y + 1.4, p.z), homeCam(p), 2.2);
     playing = autoplay;
     onProgress?.({ route, frac: 0, stopIdx: -1 });
   }
@@ -274,10 +277,69 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     i = Math.max(-1, Math.min(stopS.length - 1, i));
     sPos = i < 0 ? 0 : stopS[i]; stopIdx = i; pauseT = 0;
     route.stops.forEach((id, k) => { if (k <= i + 1) cards[id].target = 1; });
-    placeActor(sPos);
-    if (i >= 0) onArrive?.(route.stops[i], i);
+    placeActor(sPos); finished = false;
+    if (i >= 0) { startVisit(route.stops[i], i); onArrive?.(route.stops[i], i); }
+    else endVisit();
     onProgress?.({ route, frac: sPos / total, stopIdx: i });
   }
+
+  // 跟拍：低角度、靠近小人，像跟著同學一起在街上散步
+  function homeCam(p) { return new THREE.Vector3(p.x - 4, p.y + 9, p.z + 14.5); }
+  // 到站：鏡頭飛到立牌前，輕輕左右搖晃
+  function startVisit(id, i) {
+    const c = cards[id]; if (!c) return;
+    const cp = c.holder.position, big = c.big;
+    const tgt = new THREE.Vector3(cp.x, cp.y + big * 0.5, cp.z);
+    let dx = actor.position.x - cp.x, dz = actor.position.z - cp.z;
+    const cy = camYaw(); dx += Math.sin(cy) * 3; dz += Math.cos(cy) * 3;
+    const L = Math.hypot(dx, dz) || 1;
+    visit = { id, i, tgt, ang: Math.atan2(dx / L, dz / L), dist: big * 1.9 + 4, t0: clock.elapsedTime + 1.8, sway: false };
+    flyTo(tgt, visitPos(0), 1.8);
+    later(1.9, () => { if (visit && visit.id === id) visit.sway = true; });
+    later(0.9, () => burst(id));
+    wiggle(id);
+  }
+  function visitPos(a) {
+    const v = visit, ang = v.ang + a, el = 0.26;
+    return new THREE.Vector3(v.tgt.x + Math.sin(ang) * Math.cos(el) * v.dist, v.tgt.y + Math.sin(el) * v.dist, v.tgt.z + Math.cos(ang) * Math.cos(el) * v.dist);
+  }
+  function endVisit() {
+    visit = null; follow = true;
+    const p = actor.position; flyTo(new THREE.Vector3(p.x, p.y + 1.4, p.z), homeCam(p), 1.5);
+  }
+  const sched = [];
+  function later(sec, fn) { sched.push({ t: clock.elapsedTime + sec, fn }); }
+
+  // ---------- 景點小動畫：香煙、落葉、泡泡、音符、愛心、星星 ----------
+  const PTEX = {};
+  function partTex(kind) {
+    if (PTEX[kind]) return PTEX[kind];
+    const c0 = document.createElement('canvas'); c0.width = c0.height = 64; const c = c0.getContext('2d');
+    if (kind === 'smoke') { const g = c.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(235,228,215,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+    else if (kind === 'leaf') { c.fillStyle = '#e2692f'; c.beginPath(); c.moveTo(32, 4); c.quadraticCurveTo(62, 30, 32, 60); c.quadraticCurveTo(2, 30, 32, 4); c.fill(); c.strokeStyle = '#a8401c'; c.lineWidth = 3; c.beginPath(); c.moveTo(32, 8); c.lineTo(32, 58); c.stroke(); }
+    else if (kind === 'bubble') { c.strokeStyle = '#4fa6cf'; c.lineWidth = 5; c.beginPath(); c.arc(32, 32, 24, 0, 7); c.stroke(); c.fillStyle = 'rgba(255,255,255,.9)'; c.beginPath(); c.arc(24, 22, 6, 0, 7); c.fill(); }
+    else if (kind === 'note') { c.font = '900 52px serif'; c.fillStyle = '#c8463a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('\u266A', 32, 34); }
+    else if (kind === 'heart') { c.fillStyle = '#ff6f7d'; c.beginPath(); c.moveTo(32, 56); c.bezierCurveTo(-6, 30, 14, 2, 32, 20); c.bezierCurveTo(50, 2, 70, 30, 32, 56); c.fill(); }
+    else { c.fillStyle = '#ffcf3f'; c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 11 : 28, a = i / 10 * Math.PI * 2 - Math.PI / 2; c.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } c.fill(); }
+    const t = new THREE.CanvasTexture(c0); t.colorSpace = THREE.SRGBColorSpace; return (PTEX[kind] = t);
+  }
+  const ACT = { temple: 'smoke', shrine: 'smoke', hall: 'smoke', food: 'smoke', maple: 'leaf', park: 'leaf', trail: 'leaf', garden: 'leaf', lawn: 'leaf', yiyuan: 'leaf', pavilion: 'leaf', gate: 'leaf', stream: 'bubble', dam: 'bubble', weir: 'bubble', canal: 'bubble', washing: 'bubble', fish: 'bubble', bridge: 'bubble', power: 'sparkle', school: 'note', hakka: 'note', oldstreet: 'note', caring: 'heart', eec: 'heart', dorm: 'heart' };
+  const parts = [];
+  function burst(id) {
+    const c = cards[id]; if (!c) return;
+    const kind = ACT[SPOTS[id].type] || 'sparkle', p = c.holder.position, s = c.holder.scale.x, n = kind === 'smoke' ? 12 : 16;
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: partTex(kind), transparent: true, depthWrite: false, opacity: 0 }));
+      const up = kind === 'leaf' ? c.big * s * 1.05 : c.big * s * (0.5 + Math.random() * 0.45);
+      m.position.set(p.x + (Math.random() - 0.5) * c.big * s * 0.75, p.y + up, p.z + (Math.random() - 0.5) * 1.2);
+      const size = (kind === 'smoke' ? 1.0 : 0.5) * (0.7 + Math.random() * 0.6) * Math.max(1, s * 0.8);
+      m.scale.setScalar(size); m.visible = false; scene.add(m);
+      const v = kind === 'leaf' ? new THREE.Vector3((Math.random() - 0.5) * 1.2, -0.7 - Math.random() * 0.5, (Math.random() - 0.5) * 0.6)
+        : new THREE.Vector3((Math.random() - 0.5) * 1.1, 0.8 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6);
+      parts.push({ m, v, age: -i * 0.08, life: 2.4 + Math.random(), size, grow: kind === 'smoke' ? 1.2 : 0, wob: kind === 'leaf' ? 1.6 : 0.35, ph: Math.random() * 6 });
+    }
+  }
+  function wiggle(id) { const c = cards[id]; if (c) c.wig = 1; }
 
   // ---------- 互動 ----------
   const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
@@ -289,7 +351,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(mouse, camera);
     const hit = ray.intersectObjects(Object.values(cards).map((c) => c.mesh))[0];
-    if (hit && hit.object.userData.spot) { onSelect?.(hit.object.userData.spot); focusSpot(hit.object.userData.spot, false); }
+    if (hit && hit.object.userData.spot) { const id = hit.object.userData.spot; wiggle(id); burst(id); onSelect?.(id); focusSpot(id, false); }
   });
   renderer.domElement.addEventListener('pointermove', (e) => {
     const r = renderer.domElement.getBoundingClientRect();
@@ -304,7 +366,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   function focusSpot(id, move = true) {
     const p = P[id]; if (!p) return;
     cards[id].target = 1;
-    if (move) { follow = false; playing = false; flyTo(new THREE.Vector3(p.x, 2, p.z), new THREE.Vector3(p.x - 5, 13, p.z + 17)); }
+    if (move) { follow = false; playing = false; visit = null; wiggle(id); later(1.2, () => burst(id)); flyTo(new THREE.Vector3(p.x, 2.5, p.z), new THREE.Vector3(p.x - 5, 11, p.z + 16)); }
   }
 
   // ---------- 天色 ----------
@@ -321,7 +383,8 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   sky(0.15);
 
   // ---------- 動畫迴圈 ----------
-  const clock = new THREE.Clock(); let frameT = 0, frame = 0;
+  const clock = new THREE.Clock(); let frameT = 0, frame = 0, statT = 0;
+  const inset = { x: 0, y: 0, cx: 0, cy: 0 };
   const camYaw = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
   function tick() {
     const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
@@ -332,15 +395,20 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     }
     // 走路
     if (route && playing) {
-      if (pauseT > 0) pauseT -= dt;
-      else {
+      if (pauseT > 0) {
+        pauseT -= dt;
+        if (pauseT <= 0) {
+          if (stopIdx >= stopS.length - 1 && stopIdx >= 0) { playing = false; finished = true; onFinish?.(route); }
+          else if (visit) endVisit();
+        }
+      } else {
         const spd = sPos < busEnd ? 9 : 3.2;
         const ns = sPos + spd * dt;
         const nextStop = stopIdx + 1 < stopS.length ? stopS[stopIdx + 1] : total;
         if (ns >= nextStop && stopIdx + 1 < stopS.length) {
-          sPos = nextStop; stopIdx++; pauseT = innerWidth < 900 ? 4.2 : 3.6; onArrive?.(route.stops[stopIdx], stopIdx);
+          sPos = nextStop; stopIdx++; pauseT = VISIT_T; startVisit(route.stops[stopIdx], stopIdx); onArrive?.(route.stops[stopIdx], stopIdx);
         } else sPos = Math.min(total, ns);
-        if (sPos >= total - 0.01 && stopIdx >= stopS.length - 1) playing = false;
+        if (sPos >= total - 0.01 && stopIdx >= stopS.length - 1 && pauseT <= 0) { playing = false; if (!finished) { finished = true; onFinish?.(route); } }
         placeActor(sPos);
         onProgress?.({ route, frac: sPos / total, stopIdx, playing });
       }
@@ -349,9 +417,26 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
       // 接近的景點立起來
       const ap = actor.position;
       route.stops.forEach((id) => { if (Math.hypot(P[id].x - ap.x, P[id].z - ap.z) < 9) cards[id].target = 1; });
-      if (follow && !fly) {
-        const d = new THREE.Vector3(ap.x, ap.y + 1, ap.z).sub(controls.target).multiplyScalar(Math.min(1, dt * 2.5));
+      const idle = t - lastUser > 5;   // 使用者轉完鏡頭 5 秒後，慢慢回到舒服的角度
+      if (follow && !fly && !visit) {
+        const d = new THREE.Vector3(ap.x, ap.y + 1.4, ap.z).sub(controls.target).multiplyScalar(Math.min(1, dt * 2.5));
         controls.target.add(d); camera.position.add(d);
+        if (idle) camera.position.lerp(homeCam(ap), Math.min(1, dt * 0.9));
+      }
+      if (visit && visit.sway && !fly && idle) {
+        controls.target.lerp(visit.tgt, Math.min(1, dt * 1.5));
+        camera.position.lerp(visitPos(Math.sin((t - visit.t0) * 0.55) * 0.16), Math.min(1, dt * 1.4));
+      }
+      // 狀態卡：下一站與剩下步數
+      statT -= dt;
+      if (onStatus && statT <= 0) {
+        statT = 0.2;
+        const ni = stopIdx + 1;
+        if (finished) onStatus({ done: true, route });
+        else if (ni < stopS.length) {
+          const left = Math.max(0, stopS[ni] - sPos);
+          onStatus({ route, next: route.stops[ni], idx: ni, steps: Math.round(left * 40 / 0.6), meters: Math.round(left * 40), bus: sPos < busEnd - 0.5, at: visit ? visit.id : null, playing });
+        } else onStatus({ route, at: visit ? visit.id : null, last: true, playing });
       }
       if (playing && pauseT <= 0) { frameT += dt; if (frameT > 0.22) { frameT = 0; frame ^= 1; walker.mesh.material.map = walkTex[frame]; } walker.mesh.position.y = 1.05 + Math.abs(Math.sin(t * 9)) * 0.12; }
       else walker.mesh.position.y = 1.05;
@@ -359,21 +444,44 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     }
     // 立牌彈起、面向鏡頭
     const yaw = camYaw();
+    const elev = Math.asin(Math.min(1, Math.max(0, (camera.position.y - controls.target.y) / camera.position.distanceTo(controls.target))));
+    const lean = elev * 0.75; // 鏡頭越高，立牌越往後仰，正面對著鏡頭才不會被壓扁
     for (const id of ids) {
       const c = cards[id];
       if (c.delay > 0) { c.delay -= dt; continue; }
       const goal = c.target;
       c.up += (goal - c.up) * Math.min(1, dt * (goal > c.up ? 5 : 4));
       const e = c.up;
-      c.pivot.rotation.x = -(1 - e) * Math.PI / 2 * 0.98;
+      c.pivot.rotation.x = -((1 - e) * Math.PI / 2 * 0.98 + e * lean);
       c.holder.rotation.y = yaw;
-      const hs = hovered === id ? 1.08 : 1; c.holder.scale.setScalar(c.holder.scale.x + (hs - c.holder.scale.x) * 0.2);
-      c.mesh.material.opacity = 0.35 + 0.65 * e;
+      // 鏡頭越遠，立牌放越大（全覽時也看得清楚）
+      const far = Math.min(2.1, Math.max(1, camera.position.distanceTo(c.holder.position) / 45));
+      const hs = (hovered === id ? 1.1 : 1) * far; c.holder.scale.setScalar(c.holder.scale.x + (hs - c.holder.scale.x) * 0.2);
+      if (c.wig > 0) { c.wig = Math.max(0, c.wig - dt * 0.8); c.pivot.rotation.z = Math.sin(t * 15) * 0.13 * c.wig; } else if (c.pivot.rotation.z) c.pivot.rotation.z = 0;
+      const near = route ? Math.min(1, Math.max(0.42, (camera.position.distanceTo(c.holder.position) - 5) / 7)) : 1; // 擋在鏡頭前的立牌變透明
+      c.mesh.material.opacity = (0.35 + 0.65 * e) * near;
     }
     actor.rotation.y = yaw;
     for (const b of billboards) b.rotation.y = yaw;
     for (const cl of clouds) { cl.position.x += cl.userData.v * dt; if (cl.position.x > 75) cl.position.x = -75; }
     wtex.offset.x = t * 0.004; wtex.offset.y = Math.sin(t * 0.3) * 0.01;
+    for (let i = sched.length - 1; i >= 0; i--) if (t >= sched[i].t) { const f = sched[i].fn; sched.splice(i, 1); f(); }
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const q = parts[i]; q.age += dt;
+      if (q.age < 0) continue;
+      const k = q.age / q.life;
+      if (k >= 1) { scene.remove(q.m); q.m.material.dispose(); parts.splice(i, 1); continue; }
+      q.m.visible = true;
+      q.m.position.addScaledVector(q.v, dt); q.m.position.x += Math.sin(t * 3 + q.ph) * q.wob * dt;
+      q.m.scale.setScalar(q.size * (1 + q.grow * k));
+      q.m.material.opacity = k < 0.15 ? k / 0.15 : 1 - (k - 0.15) / 0.85;
+      q.m.material.rotation += dt * q.wob * 0.8;
+    }
+    // 說明卡擋住時，把畫面中心挪開（景點不被遮住）
+    inset.cx += (inset.x - inset.cx) * Math.min(1, dt * 4); inset.cy += (inset.y - inset.cy) * Math.min(1, dt * 4);
+    { const w = container.clientWidth, h = container.clientHeight;
+      if (Math.abs(inset.cx) < 0.5 && Math.abs(inset.cy) < 0.5) { if (camera.view && camera.view.enabled) camera.clearViewOffset(); }
+      else camera.setViewOffset(w, h, inset.cx, inset.cy, w, h); }
     controls.update();
     renderer.render(scene, camera);
     requestAnimationFrame(tick);
@@ -391,14 +499,16 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
 
   return {
     setRoute, goStop,
-    play() { if (!route) return; if (sPos >= total - 0.01) goStop(-1); playing = true; follow = true; },
+    play() { if (!route) return; if (finished) { goStop(-1); pauseT = 1; } else if (visit && pauseT <= 0) endVisit(); playing = true; follow = true; },
     pause() { playing = false; },
     toggle() { if (playing) this.pause(); else this.play(); return playing; },
     isPlaying: () => playing,
     next() { if (route) { playing = false; goStop(stopIdx + 1); follow = true; } },
     prev() { if (route) { playing = false; goStop(stopIdx - 1); follow = true; } },
-    focusSpot, overview() { follow = false; flyTo(new THREE.Vector3(2, 0, 2), new THREE.Vector3(-24, 62, 90)); },
-    followMe() { follow = true; },
+    focusSpot, overview() { follow = false; visit = null; playing = false; flyTo(new THREE.Vector3(2, 0, 2), new THREE.Vector3(-24, 62, 90)); },
+    setInset(x, y) { inset.x = x; inset.y = y; },
+    burst, wiggle,
+    followMe() { follow = true; visit = null; lastUser = -99; const p = actor.position; if (route) flyTo(new THREE.Vector3(p.x, p.y + 1.4, p.z), homeCam(p), 1.4); },
     get route() { return route; },
   };
 }
