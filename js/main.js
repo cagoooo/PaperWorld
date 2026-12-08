@@ -75,7 +75,7 @@ function chooseRoute(id, scroll = false) {
   const on = nav.querySelector('.chip.is-on'); if (on) nav.scrollTo({ left: on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
   const r = ROUTES.find((x) => x.id === id);
   document.body.classList.toggle('routing', !!r);
-  pop.hidden = true; hideFinish(); closeChooser(); narrator.stop(); sfx.play('page');
+  pop.hidden = true; hideFinish(); closeChooser(); narrator.stop(); sfx.play('page'); pageTurn();
   statusEl.hidden = !r; if (r) statusEl.style.setProperty('--c', r.color);
   if (scroll) document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
   if (!r) { dock.hidden = true; document.body.dataset.free = '1'; world?.setRoute(null); syncInset(); return; }
@@ -93,6 +93,14 @@ function chooseRoute(id, scroll = false) {
   world?.setRoute(id);
   resetView(); lastStatus = ''; requestAnimationFrame(syncInset);
   setPlayLabel(true);
+}
+// 換路線：畫面像翻過一頁紙（「減少動態」時不翻）
+let turnedOnce = false;
+function pageTurn() {
+  const el = document.getElementById('pageTurn');
+  if (!el || !turnedOnce) { turnedOnce = true; return; }
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
 }
 function setPlayLabel(p) { $('[data-act=play]', dock).textContent = p ? '⏸ 暫停' : '▶ 自動走讀'; }
 dock.addEventListener('click', (e) => {
@@ -135,7 +143,7 @@ const music = (() => {
   const label = () => { $('.tx', btn).textContent = on ? '音樂開' : '音樂關'; btn.setAttribute('aria-pressed', on); btn.classList.toggle('is-off', !on); };
   function fade(to, ms, done) {
     cancelAnimationFrame(fadeId); const from = a.volume, t0 = performance.now();
-    const step = (now) => { const k = Math.min(1, (now - t0) / ms); a.volume = from + (to - from) * k; if (k < 1) fadeId = requestAnimationFrame(step); else done?.(); };
+    const step = (now) => { const k = Math.max(0, Math.min(1, (now - t0) / ms)); a.volume = from + (to - from) * k; if (k < 1) fadeId = requestAnimationFrame(step); else done?.(); };
     fadeId = requestAnimationFrame(step);
   }
   const vol = () => (ducked ? TARGET * 0.3 : TARGET);
@@ -363,6 +371,7 @@ function selectMapSpot(id, scroll = false) {
         setTimeout(() => { if (pop.dataset.spot === id && !pop.hidden) narrator.speak(narration(id)); }, 700);
       },
       onProgress, onStatus, onFinish,
+      onSound: (k) => sfx.play(k),
       onQuality: (q) => toast(q >= 2 ? '這台裝置跑得比較吃力，已切換成「省電畫質」（關掉陰影）。' : '已自動調低畫質，讓畫面更順。'),
     });
   } catch (err) {

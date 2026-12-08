@@ -435,3 +435,16 @@ body.pp-open{overflow:hidden}
 .pp{animation:sheetIn .7s cubic-bezier(.65,0,.35,1) both}
 @keyframes sheetIn{from{transform:translateY(105vh) rotate(-4deg)}}
 @media (prefers-reduced-motion:reduce){.pp,.chooser__card,.pop{animation:none}.btn,.ctl,.chip,.tool{transition:none}}
+
+/* ===== 換路線的翻頁過場（v1.5.0）：一道紙面亮光從右往左掃過，像翻過一頁 ===== */
+.pageturn{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:3}
+.pageturn::before,.pageturn::after{content:"";position:absolute;top:-12%;bottom:-12%;left:100%;transform:skewX(-10deg)}
+.pageturn::before{width:62%;background:linear-gradient(90deg,rgba(255,250,240,0) 0%,rgba(255,248,232,.55) 30%,rgba(250,240,220,.92) 58%,rgba(232,214,184,.96) 70%,rgba(140,100,60,.28) 76%,rgba(255,250,240,0) 90%)}
+.pageturn::after{width:18%;background:linear-gradient(90deg,rgba(90,60,30,0),rgba(90,60,30,.16),rgba(90,60,30,0))}
+.pageturn.go::before{animation:turnSweep .95s cubic-bezier(.5,.05,.3,1) both}
+.pageturn.go::after{animation:turnSweep .95s .06s cubic-bezier(.5,.05,.3,1) both}
+@keyframes turnSweep{0%{left:100%;opacity:1}85%{opacity:1}100%{left:-80%;opacity:0}}
+@media (prefers-reduced-motion:reduce){.pageturn{display:none}}
+
+/* 自由逛時不顯示空白的狀態小卡（.status 的 display:flex 會蓋掉 hidden） */
+.status[hidden]{display:none}

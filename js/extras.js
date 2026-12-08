@@ -7,12 +7,14 @@ const store = {
 };
 
 // ---------- 音效（每種 3 個輪流用，連點不會互相打斷） ----------
-const SFX_VOL = { arrive: 0.55, page: 0.5, stamp: 0.7 };
-const pool = {};
+const SFX_VOL = { arrive: 0.55, page: 0.5, stamp: 0.7, fold: 0.42, flick: 0.5 };
+const pool = {}, lastAt = {};
 export const sfx = {
   enabled: () => { try { return localStorage.getItem('pw-music') !== 'off'; } catch { return true; } },
   play(kind) {
     if (!this.enabled()) return;
+    const now = performance.now(); if (now - (lastAt[kind] || 0) < 140) return;   // 同一種聲音太密就跳過，不會吵成一團
+    lastAt[kind] = now;
     const list = (pool[kind] ||= []);
     let a = list.find((x) => x.paused || x.ended);
     if (!a && list.length < 3) { a = new Audio(`audio/sfx/${kind}.mp3`); a.preload = 'auto'; list.push(a); }
