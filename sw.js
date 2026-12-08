@@ -1,6 +1,6 @@
 // 走讀魚鄉 Service Worker
 // BUILD_VERSION 由 scripts/bump-version.ps1 自動更新；每次改版 sw.js 內容就會不同，瀏覽器才會偵測到新版。
-const BUILD_VERSION = "1.3.0";
+const BUILD_VERSION = "1.3.1";
 const CACHE_PREFIX = 'paperworld-';            // cagoooo.github.io 底下各工具共用網域，只動自己前綴的快取
 const CACHE_NAME = CACHE_PREFIX + BUILD_VERSION;
 const FONT_CACHE = CACHE_PREFIX + 'fonts';      // 字型不常變，跨版本共用

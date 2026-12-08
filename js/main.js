@@ -46,7 +46,7 @@ $('.pop__stamp', pop).onclick = (e) => {
   const r = e.currentTarget.getBoundingClientRect(); s.style.left = `${r.left + r.width / 2}px`; s.style.top = `${r.top}px`;
   document.body.append(s); setTimeout(() => s.remove(), 1400);
 };
-$('.btn--say', pop).onclick = () => { const id = pop.dataset.spot; if (!id) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(narration(id)); };
+$('.btn--say', pop).onclick = (e) => { if (e.currentTarget.classList.contains('is-on')) { narrator.stop(); return; } const id = pop.dataset.spot; if (!id) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(narration(id)); };
 $('.pop__x', pop).onclick = () => { pop.hidden = true; narrator.stop(); };
 function syncInset() {
   if (!world) return;
@@ -157,8 +157,15 @@ voiceLabel();
 if (!narrator.supported) voiceBtn.disabled = true;
 voiceBtn.onclick = () => { narrator.on = !narrator.on; voiceLabel(); if (narrator.on && !pop.hidden && pop.dataset.spot) narrator.speak(narration(pop.dataset.spot)); };
 let holdTimer = 0;
-narrator.onStart(() => { music.duck(true); world?.hold(true); clearTimeout(holdTimer); holdTimer = setTimeout(() => world?.hold(false), 45000); });
-narrator.onEnd(() => { music.duck(false); world?.hold(false); clearTimeout(holdTimer); });
+// 念的時候「念給我聽」變成「停止朗讀」，再按一次就停
+const sayBtn = $('.btn--say', pop);
+function sayState(on) {
+  sayBtn.classList.toggle('is-on', on); sayBtn.setAttribute('aria-pressed', on);
+  $('.ic', sayBtn).textContent = on ? '⏹' : '🔊'; $('.lb', sayBtn).textContent = on ? '停止朗讀' : '念給我聽';
+  sayBtn.setAttribute('aria-label', on ? '停止朗讀' : '用語音念出介紹');
+}
+narrator.onStart(() => { sayState(true); music.duck(true); world?.hold(true); clearTimeout(holdTimer); holdTimer = setTimeout(() => world?.hold(false), 45000); });
+narrator.onEnd(() => { sayState(false); music.duck(false); world?.hold(false); clearTimeout(holdTimer); });
 
 // ---------- 集章護照 ----------
 const ppEl = $('#passport'), ppName = $('#ppName');
