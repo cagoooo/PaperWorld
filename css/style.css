@@ -324,3 +324,83 @@ body.finishing .dock,body.choosing .status,body.choosing .dock,body.choosing .hi
   .tool{font-size:14px;padding:0 10px}
   .ttl{max-width:calc(100vw - 210px)}.ttl p{display:none}
 }
+
+/* ---------- 工具列（圖示＋文字，手機只留圖示） ---------- */
+.tool{display:inline-flex;align-items:center;gap:6px;position:relative}
+.tool .ic{font-size:18px;line-height:1}
+.tool:disabled{opacity:.5;cursor:not-allowed}
+.tool__n{position:absolute;top:-7px;right:-7px;min-width:22px;height:22px;padding:0 6px;border-radius:999px;background:var(--red);color:#fff;font:900 12px/22px var(--sans);font-style:normal;text-align:center;box-shadow:0 2px 0 rgba(0,0,0,.2)}
+.tool__n[hidden]{display:none}
+
+/* ---------- 說明卡：蓋章與念給我聽 ---------- */
+.pop__stamp{margin-top:8px;min-height:44px;border:2px dashed #c8463a;border-radius:6px;background:#fff;color:#a8331f;font-weight:900;cursor:pointer;transition:transform .15s}
+.pop__stamp:hover:not(:disabled){transform:translateY(-2px)}
+.pop__stamp.is-done{border-style:solid;border-color:#d8c7a5;color:var(--muted);background:#faf3e3;cursor:default}
+.pop__stamp[hidden],.btn--say[hidden]{display:none}
+.stamp-fly{position:fixed;z-index:10000;width:96px;height:96px;margin:-48px 0 0 -48px;border:5px double #c8463a;border-radius:50%;display:grid;place-items:center;color:#c8463a;font:900 20px/1.1 var(--serif);text-align:center;background:rgba(255,250,240,.85);pointer-events:none;animation:stampFly 1.3s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes stampFly{0%{transform:scale(2.4) rotate(-30deg);opacity:0}25%{transform:scale(1) rotate(-12deg);opacity:1}75%{transform:scale(1) rotate(-12deg);opacity:1}100%{transform:translate(0,-60px) scale(.6) rotate(-12deg);opacity:0}}
+
+/* ---------- 集章護照 ---------- */
+.passport{position:fixed;inset:0;z-index:60;display:grid;place-items:start center;padding:24px 14px;overflow:auto;background:rgba(45,30,10,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);animation:fadeIn .3s ease}
+.passport[hidden]{display:none}
+body.pp-open{overflow:hidden}
+.pp{position:relative;width:min(980px,100%);padding:clamp(18px,2.4vw,32px);border-top:8px solid var(--red);animation:popUp .5s cubic-bezier(.2,1.4,.4,1)}
+.pp__x{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
+.pp__head{display:flex;gap:16px;align-items:flex-start;margin-bottom:8px}
+.pp__head h2{margin:0;font:900 clamp(24px,2.6vw,38px)/1.2 var(--serif)}
+.pp__head p{margin:4px 0 8px;color:var(--muted);font-weight:700;font-size:var(--fs-sm)}
+.pp__name{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:900;font-size:var(--fs-sm)}
+.pp__name input{font:inherit;font-weight:700;min-height:42px;padding:0 12px;border:2px solid #d8c7a5;border-radius:6px;background:#fff;width:min(260px,100%)}
+.pp__sum{margin:6px 0 14px;font:900 var(--fs-lg) var(--serif);color:var(--red)}
+.pp__routes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pp__route{border:2px solid #eadcbf;border-radius:8px;padding:12px 14px;background:#fff;border-top:5px solid var(--c)}
+.pp__route.is-focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 30%,transparent)}
+.pp__route h3{margin:0 0 10px;font:900 17px/1.4 var(--serif);display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.pp__route h3 small{font:700 13px var(--sans);color:var(--muted);margin-left:auto}
+.pp__route.is-full h3 small{color:var(--c)}
+.pp__no{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font-size:15px}
+.pp__seals{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:10px}
+.seal{aspect-ratio:1;border:2px dashed #d8c7a5;border-radius:50%;display:grid;place-content:center;text-align:center;color:#b5a587;padding:4px}
+.seal b{font:900 18px/1 var(--serif)}
+.seal i{font-style:normal;font-size:11px;line-height:1.2;margin-top:3px}
+.seal.is-on{border:4px double var(--c);color:var(--c);background:color-mix(in srgb,var(--c) 7%,#fff);transform:rotate(-10deg)}
+.seal.is-on b{font-size:15px;line-height:1.15}
+.pp__acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.pp__acts .btn{flex:1 1 220px}
+.pp__note{display:block;margin-top:10px;color:var(--muted);font-size:13px}
+
+.mini-toast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:9000;padding:10px 16px;font-weight:700;font-size:var(--fs-sm);border-left:5px solid var(--red);max-width:calc(100vw - 24px);transition:opacity .5s}
+.mini-toast.out{opacity:0}
+
+@media (max-width:900px){
+  .pp__routes{grid-template-columns:minmax(0,1fr)}
+  .mini-toast{top:auto;bottom:16px}
+}
+@media (max-width:640px){
+  .tools{gap:6px}
+  .tool{min-width:44px;justify-content:center;padding:0 8px}
+  .tool .tx{display:none}
+  .ttl{max-width:calc(100vw - 230px)}
+  .ttl h1{font-size:20px}
+  .pp__head .ttl__stamp{display:none}
+  .pp__seals{grid-template-columns:repeat(auto-fill,minmax(64px,1fr))}
+}
+
+/* ---------- 列印：只印護照 ---------- */
+@media print{
+  body.pp-open>*:not(main){visibility:hidden}
+  body.pp-open main,body.pp-open .site-footer{display:none}
+  body.pp-open #hero{height:auto;min-height:0;overflow:visible;background:none}
+  body.pp-open #passport,body.pp-open #passport *{visibility:visible}
+  body.pp-open #hero>*:not(#passport){display:none}
+  #passport{position:static;background:none;padding:0;backdrop-filter:none}
+  .pp{box-shadow:none;width:100%;animation:none}
+  .pp__x,.no-print{display:none!important}
+  .pp__name input{border:0;border-bottom:1px solid #999;border-radius:0}
+  .pp__route{break-inside:avoid}
+  .seal.is-on{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media (max-width:640px){
+  .ttl{padding:8px 12px}.ttl .ttl__stamp{display:none}.ttl h1{white-space:nowrap}
+}
+@media print{ .pp__name input::placeholder{color:transparent} }

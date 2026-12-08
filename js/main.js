@@ -1,6 +1,7 @@
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL } from './data.js';
 import { createWorld } from './world.js';
+import { sfx, narrator, passport, renderPassport } from './extras.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -28,9 +29,25 @@ function showPop(id, extra = '') {
   $('.btn--map', pop).href = gmapSearch(s);
   $('.pop__note', pop).textContent = s.approx ? '📌 此景點為約略位置；說明文字供教學參考，請以現場解說為準。' : '說明文字供教學參考，請以現場解說牌為準。';
   pop.hidden = false; pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
-  pop.dataset.spot = id;
+  pop.dataset.spot = id; pop.dataset.auto = '';
+  setStampBtn(id);
+  $('.btn--say', pop).hidden = !narrator.supported;
 }
-$('.pop__x', pop).onclick = () => { pop.hidden = true; };
+const narration = (id) => { const s = SPOTS[id]; return `${s.name}。${s.desc}${/[。！？]$/.test(s.desc) ? '' : '。'}走讀任務：${s.quest}`; };
+function setStampBtn(id) {
+  const b = $('.pop__stamp', pop), done = passport.has(id), inRoute = routesOf(id).length > 0;
+  b.hidden = !inRoute; b.disabled = done; b.classList.toggle('is-done', done);
+  b.textContent = done ? '🏮 已經蓋過章了' : '✅ 我完成任務了，蓋章！';
+}
+$('.pop__stamp', pop).onclick = (e) => {
+  const id = pop.dataset.spot; if (!id || !passport.stamp(id)) return;
+  sfx.play('stamp'); setStampBtn(id); updatePassCount();
+  const s = document.createElement('div'); s.className = 'stamp-fly'; s.textContent = SPOTS[id].name.slice(0, 4);
+  const r = e.currentTarget.getBoundingClientRect(); s.style.left = `${r.left + r.width / 2}px`; s.style.top = `${r.top}px`;
+  document.body.append(s); setTimeout(() => s.remove(), 1400);
+};
+$('.btn--say', pop).onclick = () => { const id = pop.dataset.spot; if (!id) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(narration(id)); };
+$('.pop__x', pop).onclick = () => { pop.hidden = true; narrator.stop(); };
 function syncInset() {
   if (!world) return;
   const w = innerWidth, dk = dock.hidden ? 0 : dock.offsetHeight;
@@ -58,7 +75,7 @@ function chooseRoute(id, scroll = false) {
   const on = nav.querySelector('.chip.is-on'); if (on) nav.scrollTo({ left: on.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2, behavior: 'smooth' });
   const r = ROUTES.find((x) => x.id === id);
   document.body.classList.toggle('routing', !!r);
-  pop.hidden = true; hideFinish(); closeChooser();
+  pop.hidden = true; hideFinish(); closeChooser(); narrator.stop(); sfx.play('page');
   statusEl.hidden = !r; if (r) statusEl.style.setProperty('--c', r.color);
   if (scroll) document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
   if (!r) { dock.hidden = true; document.body.dataset.free = '1'; world?.setRoute(null); syncInset(); return; }
@@ -102,7 +119,8 @@ $('#chooserGrid').addEventListener('click', (e) => { const b = e.target.closest(
 $('#freeBtn').onclick = () => { music.kick(); chooseRoute(''); closeChooser(); };
 $('#toCourses').onclick = () => closeChooser();
 function openChooser() {
-  world?.pause(); setPlayLabel(false); pop.hidden = true; hideFinish();
+  world?.pause(); setPlayLabel(false); pop.hidden = true; hideFinish(); narrator.stop(); closePassport();
+  if (world) sfx.play('page');
   chooser.hidden = false; document.body.classList.add('choosing');
   requestAnimationFrame(() => chooser.querySelector('.cc')?.focus({ preventScroll: true }));
 }
@@ -113,13 +131,15 @@ $('#menuBtn').onclick = () => { if (chooser.hidden) openChooser(); else if (worl
 const music = (() => {
   const a = $('#bgm'), btn = $('#musicBtn'), TARGET = 0.42;
   let on = localStorage.getItem('pw-music') !== 'off', fadeId = 0;
-  const label = () => { btn.textContent = on ? '♪ 音樂開' : '♪ 音樂關'; btn.setAttribute('aria-pressed', on); btn.classList.toggle('is-off', !on); };
+  let ducked = false;
+  const label = () => { $('.tx', btn).textContent = on ? '音樂開' : '音樂關'; btn.setAttribute('aria-pressed', on); btn.classList.toggle('is-off', !on); };
   function fade(to, ms, done) {
     cancelAnimationFrame(fadeId); const from = a.volume, t0 = performance.now();
     const step = (now) => { const k = Math.min(1, (now - t0) / ms); a.volume = from + (to - from) * k; if (k < 1) fadeId = requestAnimationFrame(step); else done?.(); };
     fadeId = requestAnimationFrame(step);
   }
-  function play() { if (!on) return; if (a.paused) { a.volume = 0; a.play().then(() => fade(TARGET, 1800)).catch(() => {}); } else fade(TARGET, 600); }
+  const vol = () => (ducked ? TARGET * 0.3 : TARGET);
+  function play() { if (!on) return; if (a.paused) { a.volume = 0; a.play().then(() => fade(vol(), 1800)).catch(() => {}); } else fade(vol(), 600); }
   function stop() { fade(0, 500, () => a.pause()); }
   btn.onclick = () => { on = !on; localStorage.setItem('pw-music', on ? 'on' : 'off'); label(); on ? play() : stop(); };
   label();
@@ -127,8 +147,38 @@ const music = (() => {
   addEventListener('pointerdown', first, true); addEventListener('keydown', first, true);
   document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!a.paused) a.pause(); } else if (on && a.dataset.started) play(); });
   a.addEventListener('playing', () => { a.dataset.started = '1'; });
-  return { kick: play };
+  return { kick: play, duck(v) { ducked = v; if (on && !a.paused) fade(vol(), 500); } };
 })();
+
+// ---------- 語音導覽：念介紹時，音樂變小聲、小人等念完再走 ----------
+const voiceBtn = $('#voiceBtn');
+function voiceLabel() { const on = narrator.on; $('.tx', voiceBtn).textContent = narrator.supported ? (on ? '導覽開' : '導覽關') : '無語音'; voiceBtn.setAttribute('aria-pressed', on); voiceBtn.classList.toggle('is-off', !on); }
+voiceLabel();
+if (!narrator.supported) voiceBtn.disabled = true;
+voiceBtn.onclick = () => { narrator.on = !narrator.on; voiceLabel(); if (narrator.on && !pop.hidden && pop.dataset.spot) narrator.speak(narration(pop.dataset.spot)); };
+let holdTimer = 0;
+narrator.onStart(() => { music.duck(true); world?.hold(true); clearTimeout(holdTimer); holdTimer = setTimeout(() => world?.hold(false), 45000); });
+narrator.onEnd(() => { music.duck(false); world?.hold(false); clearTimeout(holdTimer); });
+
+// ---------- 集章護照 ----------
+const ppEl = $('#passport'), ppName = $('#ppName');
+try { ppName.value = localStorage.getItem('pw-name') || ''; } catch { /* 無痕模式 */ }
+ppName.addEventListener('input', () => { try { localStorage.setItem('pw-name', ppName.value); } catch { /* 無痕模式 */ } });
+function updatePassCount() {
+  const n = Object.keys(passport.all()).length, el = $('.tool__n', $('#passBtn'));
+  el.hidden = !n; el.textContent = n;
+}
+function openPassport() {
+  renderPassport(ppEl, world?.route?.id); ppEl.hidden = false; document.body.classList.add('pp-open'); sfx.play('page');
+  $('.pp__x', ppEl).focus({ preventScroll: true });
+}
+function closePassport() { ppEl.hidden = true; document.body.classList.remove('pp-open'); }
+$('#passBtn').onclick = () => (ppEl.hidden ? openPassport() : closePassport());
+$('.pp__x', ppEl).onclick = closePassport;
+ppEl.addEventListener('click', (e) => { if (e.target === ppEl) closePassport(); });
+$('#ppPrint').onclick = () => print();
+$('#ppClear').onclick = () => { if (confirm('確定要清除這台裝置上的所有走讀印章嗎？清除後無法復原。')) { passport.clear(); renderPassport(ppEl, world?.route?.id); updatePassCount(); if (!pop.hidden) setStampBtn(pop.dataset.spot); } };
+updatePassCount();
 
 // ---------- 狀態卡：下一站、再走幾步 ----------
 const statusEl = $('#status');
@@ -143,6 +193,7 @@ function onStatus(st) {
     else { k = `下一站（第 ${st.idx + 1} 站）`; v = `${name}　再走 ${st.steps.toLocaleString()} 步`; }
     if (!st.playing) icon = '⏸';
   } else return;
+  if (!st.at && st.playing && innerWidth < 900 && pop.dataset.auto === '1' && !pop.hidden) { pop.hidden = true; pop.dataset.auto = ''; }
   const key = icon + k + v; if (key === lastStatus) return; lastStatus = key;
   $('.status__icon', statusEl).textContent = icon; $('.status__k', statusEl).textContent = k; $('.status__v', statusEl).textContent = v;
 }
@@ -159,6 +210,9 @@ function onFinish(r) {
     $('#finishTitle').textContent = `恭喜走完〈${r.title}〉！`;
     $('.finish__txt', finish).textContent = `${r.grade}${r.mode}：從石門國小出發，一共走訪 ${r.stops.length} 個地方——${r.stops.map((s) => SPOTS[s].name).join('、')}。`;
     $('.finish__task', finish).textContent = `✏️ 回到教室的任務：${r.task}`;
+    const got = passport.countFor(r);
+    $('[data-fin=pass]', finish).textContent = `📒 我的護照（這條路線 ${got}/${r.stops.length} 章）`;
+    sfx.play('arrive');
     finish.hidden = false; document.body.classList.add('finishing');
     let n = 15; const cnt = $('.finish__count', finish);
     const tickN = () => { cnt.textContent = `${n} 秒後回到路線選單（點一下畫面就不會自動回去）`; if (n-- <= 0) { hideFinish(); openChooser(); } };
@@ -172,6 +226,7 @@ finish.addEventListener('click', (e) => {
   if (a === 'again') { const id = world.route?.id; hideFinish(); chooseRoute(id); }
   if (a === 'menu') { hideFinish(); openChooser(); }
   if (a === 'down') hideFinish();
+  if (a === 'pass') { hideFinish(); openPassport(); }
 });
 function onProgress(p) {
   if (!p) return;
@@ -185,7 +240,7 @@ function onProgress(p) {
 addEventListener('keydown', (e) => {
   if (e.target.closest('input,textarea')) return;
   const r = document.getElementById('hero').getBoundingClientRect(); if (r.bottom < 100) return;
-  if (e.key === 'Escape') { if (!pop.hidden) pop.hidden = true; else if (!finish.hidden) { hideFinish(); openChooser(); } else if (chooser.hidden) openChooser(); else if (world?.route || document.body.dataset.free) closeChooser(); return; }
+  if (e.key === 'Escape') { if (!ppEl.hidden) closePassport(); else if (!pop.hidden) pop.hidden = true; else if (!finish.hidden) { hideFinish(); openChooser(); } else if (chooser.hidden) openChooser(); else if (world?.route || document.body.dataset.free) closeChooser(); return; }
   if (!world?.route || !chooser.hidden) return;
   if (e.key === 'ArrowRight') { world.next(); setPlayLabel(false); e.preventDefault(); }
   if (e.key === 'ArrowLeft') { world.prev(); setPlayLabel(false); e.preventDefault(); }
@@ -296,10 +351,12 @@ function selectMapSpot(id, scroll = false) {
       onSelect: (id) => showPop(id),
       onArrive: (id, i) => {
         showPop(id, `第 ${i + 1} 站｜${world?.route?.grade ?? ''}・${world?.route?.mode ?? ''}`);
-        // 手機畫面小：小人繼續走時自動收起說明卡，才看得到下方進度列
-        if (innerWidth < 900) setTimeout(() => { if (pop.dataset.spot === id && world.isPlaying()) pop.hidden = true; }, 5600);
+        pop.dataset.auto = '1';
+        sfx.play('arrive');
+        setTimeout(() => { if (pop.dataset.spot === id && !pop.hidden) narrator.speak(narration(id)); }, 700);
       },
       onProgress, onStatus, onFinish,
+      onQuality: (q) => toast(q >= 2 ? '這台裝置跑得比較吃力，已切換成「省電畫質」（關掉陰影）。' : '已自動調低畫質，讓畫面更順。'),
     });
   } catch (err) {
     console.error(err);
@@ -310,3 +367,9 @@ function selectMapSpot(id, scroll = false) {
   if (fromHash) chooseRoute(fromHash[1]); else openChooser();
 })();
 initMap();
+
+// 小提示泡泡
+function toast(msg) {
+  const t = document.createElement('div'); t.className = 'mini-toast paper'; t.textContent = msg; t.setAttribute('role', 'status');
+  document.body.append(t); setTimeout(() => t.classList.add('out'), 4200); setTimeout(() => t.remove(), 4800);
+}

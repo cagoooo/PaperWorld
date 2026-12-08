@@ -46,7 +46,7 @@ function rawHeight(x, z) {
 export function heightAt(x, z) { return Math.floor(rawHeight(x, z) / STEP) * STEP; }
 const LEVEL_COLORS = ['#d9cba2', '#cbd99a', '#b8d08a', '#a3c47c', '#8db66f', '#77a564', '#62935a', '#517f50', '#456e46', '#3d6240', '#365a3a'];
 
-export function createWorld(container, { onSelect, onArrive, onProgress, onReady, onStatus, onFinish } = {}) {
+export function createWorld(container, { onSelect, onArrive, onProgress, onReady, onStatus, onFinish, onQuality } = {}) {
   const small = Math.min(innerWidth, innerHeight) < 700;
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, small ? 1.75 : 2));
@@ -207,7 +207,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   const actor = new THREE.Group(); actor.add(walker.holder, bus.holder, wShadow); actor.visible = false; scene.add(actor);
 
   let route = null, curve = null, total = 0, sPos = 0, stopS = [], stopIdx = -1, playing = false, pauseT = 0, follow = false, busEnd = 0;
-  let visit = null, lastUser = -99, finished = false;
+  let visit = null, lastUser = -99, finished = false, held = false;
   const VISIT_T = innerWidth < 900 ? 6.8 : 6.2;
   const schoolP = P.school;
   controls.addEventListener('start', () => { lastUser = clock.elapsedTime; });
@@ -275,7 +275,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   function goStop(i) {
     if (!route) return;
     i = Math.max(-1, Math.min(stopS.length - 1, i));
-    sPos = i < 0 ? 0 : stopS[i]; stopIdx = i; pauseT = 0;
+    sPos = i < 0 ? 0 : stopS[i]; stopIdx = i; pauseT = i < 0 ? 0 : VISIT_T;
     route.stops.forEach((id, k) => { if (k <= i + 1) cards[id].target = 1; });
     placeActor(sPos); finished = false;
     if (i >= 0) { startVisit(route.stops[i], i); onArrive?.(route.stops[i], i); }
@@ -382,12 +382,41 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   }
   sky(0.15);
 
+  // ---------- 自動畫質：舊平板跑不動時，先降解析度、再關陰影 ----------
+  if (/[?&]hq/.test(location.search)) { try { localStorage.removeItem('pw-quality'); } catch { /* 無痕 */ } }
+  let quality = 0, perfT = 0, perfN = 0, perfBad = 0, perfStart = 0;
+  try { quality = Math.min(2, +localStorage.getItem('pw-quality') || 0); } catch { /* 無痕 */ }
+  function applyQuality(q, save) {
+    quality = q;
+    if (q >= 1) renderer.setPixelRatio(Math.min(devicePixelRatio, 1));
+    if (q >= 2) {
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 0.8));
+      renderer.shadowMap.enabled = false; sun.castShadow = false;
+      scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
+    }
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    if (save) { try { localStorage.setItem('pw-quality', String(q)); } catch { /* 無痕 */ } onQuality?.(q); }
+  }
+  if (quality) applyQuality(quality, false);
+  function watchPerf(raw, t) {
+    // 背景分頁或切換視窗時影格會很慢，那些不算；只量正常播放時的速度
+    if (quality >= 2 || raw > 0.25 || document.visibilityState !== 'visible') { perfT = perfN = 0; return; }
+    if (!perfStart) perfStart = t; if (t - perfStart < 4) return;
+    perfT += raw; perfN++;
+    if (perfT >= 2.5) {
+      const fps = perfN / perfT; perfT = perfN = 0;
+      perfBad = fps < 26 ? perfBad + 1 : 0;
+      if (perfBad >= 2) { perfBad = 0; applyQuality(quality + 1, true); }
+    }
+  }
+
   // ---------- 動畫迴圈 ----------
   const clock = new THREE.Clock(); let frameT = 0, frame = 0, statT = 0;
   const inset = { x: 0, y: 0, cx: 0, cy: 0 };
   const camYaw = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
   function tick() {
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    const raw = clock.getDelta(), dt = Math.min(raw, 0.05), t = clock.elapsedTime;
+    watchPerf(raw, t);
     if (fly) {
       fly.t += dt / fly.dur; const k = fly.t >= 1 ? 1 : 1 - Math.pow(1 - fly.t, 3);
       controls.target.lerpVectors(fly.t0, fly.t1, k); camera.position.lerpVectors(fly.c0, fly.c1, k);
@@ -396,7 +425,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     // 走路
     if (route && playing) {
       if (pauseT > 0) {
-        pauseT -= dt;
+        if (!held) pauseT -= dt;   // 語音導覽還在念，就等念完再出發
         if (pauseT <= 0) {
           if (stopIdx >= stopS.length - 1 && stopIdx >= 0) { playing = false; finished = true; onFinish?.(route); }
           else if (visit) endVisit();
@@ -507,6 +536,8 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     prev() { if (route) { playing = false; goStop(stopIdx - 1); follow = true; } },
     focusSpot, overview() { follow = false; visit = null; playing = false; flyTo(new THREE.Vector3(2, 0, 2), new THREE.Vector3(-24, 62, 90)); },
     setInset(x, y) { inset.x = x; inset.y = y; },
+    hold(v) { held = !!v; },
+    get quality() { return quality; },
     burst, wiggle,
     followMe() { follow = true; visit = null; lastUser = -99; const p = actor.position; if (route) flyTo(new THREE.Vector3(p.x, p.y + 1.4, p.z), homeCam(p), 1.4); },
     get route() { return route; },

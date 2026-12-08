@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>走讀魚鄉｜石門國小「水與文化」紙雕走讀世界</title>
 <meta name="description" content="把桃園市龍潭區石門國小周邊做成一座立體紙雕世界：跟著剪紙小人走六條年級走讀路線，認識活魚街、客家文化館、石門水庫、三坑老街與清水坑。">
-<meta name="app-version" content="1.2.0">
+<meta name="app-version" content="1.3.0">
 <link rel="canonical" href="https://cagoooo.github.io/PaperWorld/">
 <!-- 社群分享（LINE／Facebook／Threads／X） -->
 <meta property="og:type" content="website">
@@ -14,8 +14,8 @@
 <meta property="og:title" content="走讀魚鄉｜石門國小「水與文化」紙雕走讀世界">
 <meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線與真實地圖一次看懂。">
 <meta property="og:url" content="https://cagoooo.github.io/PaperWorld/">
-<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.2.0">
-<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.2.0">
+<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.3.0">
+<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.3.0">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
 <meta name="twitter:description" content="跟著剪紙小人走六條年級走讀路線：活魚街、客家文化館、石門水庫、三坑老街。">
-<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.2.0">
+<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.3.0">
 <!-- 圖示與 PWA -->
 <meta name="theme-color" content="#c8463a">
 <meta name="apple-mobile-web-app-title" content="走讀魚鄉">
@@ -35,12 +35,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-<link rel="stylesheet" href="css/style.css?v=1.2.0">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/style.css?v=1.3.0">
 <script type="importmap">
 { "imports": {
-  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  "three": "./vendor/three/three.module.js",
+  "three/addons/": "./vendor/three/addons/"
 } }
 </script>
 </head>
@@ -64,8 +64,10 @@
   </nav>
 
   <div class="tools">
-    <button class="tool paper" id="menuBtn" aria-label="打開路線選單">☰ 選單</button>
-    <button class="tool paper" id="musicBtn" aria-pressed="true" aria-label="背景音樂開關">♪ 音樂開</button>
+    <button class="tool paper" id="menuBtn" aria-label="打開路線選單"><span class="ic">☰</span><span class="tx">選單</span></button>
+    <button class="tool paper" id="passBtn" aria-label="打開集章護照"><span class="ic">📒</span><span class="tx">護照</span><em class="tool__n" hidden></em></button>
+    <button class="tool paper" id="voiceBtn" aria-pressed="true" aria-label="語音導覽開關"><span class="ic">🗣️</span><span class="tx">導覽開</span></button>
+    <button class="tool paper" id="musicBtn" aria-pressed="true" aria-label="背景音樂與音效開關"><span class="ic">♪</span><span class="tx">音樂開</span></button>
   </div>
 
   <div id="status" class="status paper" hidden aria-live="polite"><span class="status__icon">🚶</span><div><small class="status__k"></small><b class="status__v"></b></div></div>
@@ -95,9 +97,31 @@
     <div class="finish__acts">
       <button class="btn btn--map" data-fin="again">🔁 再走一次</button>
       <button class="btn" data-fin="menu">☰ 換一條路線</button>
+      <button class="btn" data-fin="pass">📒 看我的護照</button>
       <a class="btn" href="#courses" data-fin="down">📖 看課程內容</a>
     </div>
     <small class="finish__count"></small>
+  </div>
+
+  <div id="passport" class="passport" hidden role="dialog" aria-modal="true" aria-labelledby="ppTitle">
+    <div class="pp paper">
+      <button class="pp__x" aria-label="關閉護照">✕</button>
+      <header class="pp__head">
+        <span class="ttl__stamp">走讀護照</span>
+        <div>
+          <h2 id="ppTitle">走讀魚鄉・集章護照</h2>
+          <p>桃園市龍潭區石門國民小學「水與文化」走讀課程</p>
+          <label class="pp__name">我的名字／班級：<input id="ppName" maxlength="20" placeholder="例如：305 小魚" autocomplete="off"></label>
+        </div>
+      </header>
+      <p class="pp__sum"></p>
+      <div class="pp__routes"></div>
+      <div class="pp__acts no-print">
+        <button class="btn btn--map" id="ppPrint">🖨️ 列印／存成 PDF</button>
+        <button class="btn" id="ppClear">🧽 清除這台裝置的印章</button>
+      </div>
+      <small class="pp__note no-print">印章只存在這台裝置的瀏覽器裡，不會上傳，也不需要登入；換裝置或清除瀏覽資料就會不見，記得先列印或截圖。</small>
+    </div>
   </div>
 
   <audio id="bgm" src="audio/bgm.mp3" loop preload="none"></audio>
@@ -107,10 +131,13 @@
     <div class="pop__kick"></div>
     <h2 class="pop__name"></h2>
     <p class="pop__desc"></p>
-    <div class="pop__quest"><b>🔍 走讀任務</b><span></span></div>
+    <div class="pop__quest"><b>🔍 走讀任務</b><span></span>
+      <button class="pop__stamp" type="button">✅ 我完成任務了，蓋章！</button>
+    </div>
     <div class="pop__acts">
       <a class="btn btn--map" target="_blank" rel="noopener">📍 Google 地圖</a>
       <button class="btn btn--more">看地圖位置 ↓</button>
+      <button class="btn btn--say" type="button" aria-label="用語音念出介紹">🔊 念給我聽</button>
     </div>
     <small class="pop__note"></small>
   </aside>
@@ -273,12 +300,12 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
-    <p class="version-tag">v1.2.0</p>
+    <p class="version-tag">v1.3.0</p>
   </div>
 </footer>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
-<script type="module" src="js/main.js?v=1.2.0"></script>
-<script src="js/sw-register.js?v=1.2.0" defer></script>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/main.js?v=1.3.0"></script>
+<script src="js/sw-register.js?v=1.3.0" defer></script>
 </body>
 </html>
