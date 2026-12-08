@@ -1,6 +1,6 @@
 // 走讀魚鄉 Service Worker
 // BUILD_VERSION 由 scripts/bump-version.ps1 自動更新；每次改版 sw.js 內容就會不同，瀏覽器才會偵測到新版。
-const BUILD_VERSION = "1.3.1";
+const BUILD_VERSION = "1.4.0";
 const CACHE_PREFIX = 'paperworld-';            // cagoooo.github.io 底下各工具共用網域，只動自己前綴的快取
 const CACHE_NAME = CACHE_PREFIX + BUILD_VERSION;
 const FONT_CACHE = CACHE_PREFIX + 'fonts';      // 字型不常變，跨版本共用
@@ -8,7 +8,7 @@ const FONT_CACHE = CACHE_PREFIX + 'fonts';      // 字型不常變，跨版本�
 // 第一次打開就先存好整套網站：到水庫、老街收訊不好也能用
 const PRECACHE = [
   './', './index.html', './css/style.css', './js/main.js', './js/world.js', './js/data.js', './js/paperart.js',
-  './js/sw-register.js', './js/extras.js', './manifest.webmanifest', './favicon.svg', './favicon.ico', './apple-touch-icon.png',
+  './js/sw-register.js', './js/extras.js', './js/paperfx.js', './manifest.webmanifest', './favicon.svg', './favicon.ico', './apple-touch-icon.png',
   './icons/icon-192.png', './icons/icon-512.png',
   './vendor/three/three.module.js', './vendor/three/addons/controls/OrbitControls.js',
   './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css',

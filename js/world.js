@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SPOTS, ROUTES, FACES } from './data.js';
-import { spotCard, walkerCanvas, busCanvas, treeCanvas, cloudCanvas, paperTexture, houseCanvas, labelCanvas, waterTexture } from './paperart.js';
+import { spotCard, walkerCanvas, busCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture } from './paperart.js';
+import { FlapSpring, createLens } from './paperfx.js';
 
 const LAT0 = 24.828, LNG0 = 121.245, KX = 2527, KZ = 2764; // 1 單位 ≈ 40 公尺
 export const project = (lat, lng) => ({ x: (lng - LNG0) * KX, z: -(lat - LAT0) * KZ });
@@ -54,6 +55,10 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
+  // 移軸鏡頭（網址加 ?nolens 可關掉；省電畫質時自動關）
+  const lens = createLens(renderer, small ? { maxBlur: 10 } : {});
+  lens.enabled = !/[?&]nolens/.test(location.search);
+  const focusV = new THREE.Vector3();
 
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog('#cfe6ee', 140, 300);
@@ -64,7 +69,9 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   controls.maxPolarAngle = Math.PI * 0.44; controls.minDistance = 8; controls.maxDistance = 190;
   controls.autoRotate = true; controls.autoRotateSpeed = 0.35;
 
-  const hemi = new THREE.HemisphereLight('#fff6e4', '#8a7a5a', 1.15); scene.add(hemi);
+  // 光：側上方一盞暖色主光、鏡頭這側一盞柔和補光；陰影帶一點暖褐，不是灰黑
+  const hemi = new THREE.HemisphereLight('#fff0da', '#a8865a', 0.95); scene.add(hemi);
+  const fill = new THREE.DirectionalLight('#f2dcc2', 0.42); fill.position.set(22, 30, 60); scene.add(fill);
   const sun = new THREE.DirectionalLight('#fff1d6', 1.9); sun.position.set(-40, 70, 30);
   sun.castShadow = true; sun.shadow.mapSize.set(small ? 2048 : 4096, small ? 2048 : 4096);
   Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 75, bottom: -75, near: 1, far: 220 });
@@ -119,6 +126,12 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   const cardsGroup = new THREE.Group(); scene.add(cardsGroup);
   const texCache = new Map();
   const tex = (cvs) => { if (texCache.has(cvs)) return texCache.get(cvs); const t = new THREE.CanvasTexture(cvs); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(cvs, t); return t; };
+  const contactMat = (() => {
+    const c0 = document.createElement('canvas'); c0.width = c0.height = 128; const c = c0.getContext('2d');
+    const g = c.createRadialGradient(64, 64, 4, 64, 64, 62); g.addColorStop(0, 'rgba(90,50,20,.42)'); g.addColorStop(0.55, 'rgba(110,64,28,.18)'); g.addColorStop(1, 'rgba(120,70,30,0)');
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
+    return new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c0), transparent: true, depthWrite: false });
+  })();
   function standee(cvs, height, { shadow = true } = {}) {
     const w = height * cvs.width / cvs.height;
     const t = tex(cvs);
@@ -153,18 +166,60 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     const st = standee(cvs, big);
     st.holder.position.set(P[id].x, heightAt(P[id].x, P[id].z), P[id].z);
     st.mesh.userData.spot = id;
-    // 小底座
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(big * 0.27, big * 0.3, 0.18, 28), new THREE.MeshLambertMaterial({ color: '#fffaf0' }));
-    disc.position.y = 0.04; disc.receiveShadow = true; disc.castShadow = true; st.holder.add(disc);
+    // 立牌貼地的接觸陰影（暖褐色），取代原本的白色圓底座
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(big * 0.95, big * 0.5), contactMat);
+    disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05; disc.renderOrder = 1; st.holder.add(disc);
     cardsGroup.add(st.holder);
-    cards[id] = { ...st, up: 0, target: 1, delay: Math.random() * 1.2, big, disc };
+    cards[id] = { ...st, up: 0, target: 1, delay: Math.random() * 1.2, big, disc, spring: new FlapSpring({ size: 0.45, jitter: Math.random() * 2 - 1 }) };
   });
 
   // ---------- 樹、房子、雲 ----------
   const deco = new THREE.Group(); scene.add(deco);
-  const treeCvs = [0, 1, 2, 3, 4].map((k) => treeCanvas(k)), houseCvs = [1, 2, 3, 4, 5, 6].map((k) => houseCanvas(k));
+  const treeCvs = [0, 1, 2, 3, 4].map((k) => treeCanvas(k));
   const near = (x, z, r) => ids.some((id) => Math.hypot(P[id].x - x, P[id].z - z) < r);
   const billboards = [];
+  const pieces = [];   // 會從地面「啪」一聲立起來的紙片：樹、房子
+  // 交叉樹：兩張印好的樹卡互相插在一起（90 度），從哪個角度看都是立體的
+  const treeMats = treeCvs.map((cvs) => {
+    const t = tex(cvs);
+    return { mat: new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide }), depth: new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.4 }), aspect: cvs.width / cvs.height };
+  });
+  function crossTree(k, h, x, z, r, shadow) {
+    const m = treeMats[k], w = h * m.aspect, geo = new THREE.PlaneGeometry(w, h); geo.translate(0, h / 2 - 0.06, 0);
+    const pivot = new THREE.Group();
+    for (let i = 0; i < 2; i++) {
+      const p = new THREE.Mesh(geo, m.mat); p.rotation.y = i * Math.PI / 2;
+      if (shadow) { p.castShadow = true; p.customDepthMaterial = m.depth; }
+      pivot.add(p);
+    }
+    const holder = new THREE.Group(); holder.add(pivot); holder.position.set(x, heightAt(x, z), z); holder.rotation.y = r() * Math.PI;
+    return { holder, pivot, lean: (r() - 0.5) * 0.06 };
+  }
+  // 摺盒房子：四面牆印好門窗，屋頂是紅瓦人字頂或平頂透天厝
+  const houseMat = new Map();
+  function houseBox(seed, x, z, r, shadow) {
+    const f = houseFaces(seed), s = 0.82 + r() * 0.3;
+    const w = (f.flat ? 1.15 : 1.7) * s, d = (f.flat ? 1.5 : 1.25) * s, h = (f.flat ? 0.62 * f.floors + 0.25 : 0.95) * s;
+    if (!houseMat.has(seed)) {
+      const L = (cvs) => new THREE.MeshLambertMaterial({ map: tex(cvs) });
+      houseMat.set(seed, { front: L(f.front), side: L(f.side), roof: L(f.roof), top: L(f.top), wall: new THREE.MeshLambertMaterial({ color: f.wall }) });
+    }
+    const M = houseMat.get(seed);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [M.side, M.side, M.top, M.wall, M.front, M.wall]);
+    box.position.set(0, h / 2, d / 2);
+    const pivot = new THREE.Group(); pivot.add(box);
+    if (!f.flat) {   // 人字屋頂：三角形斷面沿著屋子長邊擠出
+      const rh = 0.62 * s, ov = 0.14 * s, sh = new THREE.Shape([new THREE.Vector2(-d / 2 - ov, 0), new THREE.Vector2(d / 2 + ov, 0), new THREE.Vector2(0, rh)]);
+      const g = new THREE.ExtrudeGeometry(sh, { depth: w + ov * 2, bevelEnabled: false }); g.translate(0, 0, -(w + ov * 2) / 2); g.rotateY(Math.PI / 2);
+      const roof = new THREE.Mesh(g, [M.wall, M.roof]); roof.position.set(0, h, d / 2);
+      M.roof.map.wrapS = M.roof.map.wrapT = THREE.RepeatWrapping;
+      if (shadow) roof.castShadow = true; roof.receiveShadow = true; pivot.add(roof);
+    }
+    box.castShadow = shadow; box.receiveShadow = true;
+    pivot.position.z = -d / 2;                       // 摺線在房子後緣：躺平時往後倒
+    const holder = new THREE.Group(); holder.add(pivot); holder.position.set(x, heightAt(x, z), z); holder.rotation.y = r() * Math.PI * 2;
+    return { holder, pivot, lean: 0 };
+  }
   {
     const r = rng(11); let n = 0, tries = 0;
     const want = small ? 170 : 300;
@@ -175,8 +230,8 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
       const hill = h > 2.6 || (x < -16 && z > -26 && z < 2);
       if (!hill && r() < 0.62) continue;
       const k = hill ? (r() < 0.45 ? 1 : r() < 0.5 ? 4 : r() < 0.7 ? 0 : 2) : (r() < 0.6 ? 0 : 3);
-      const st = standee(treeCvs[k], 1.6 + r() * 1.4, { shadow: !small });
-      st.holder.position.set(x, heightAt(x, z), z); deco.add(st.holder); billboards.push(st.holder); n++;
+      const pc = crossTree(k, 1.6 + r() * 1.4, x, z, r, !small);
+      deco.add(pc.holder); pieces.push(pc); n++;
     }
     // 聚落小房子
     const towns = [[-1, -16, 9, 16], [7, -43, 6, 10], [4, 3, 5, 6], [-12, -20, 6, 10], [-6, -45, 7, 8]];
@@ -184,11 +239,47 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
       for (let i = 0, t = 0; i < cnt && t < 200; t++) {
         const x = cx + (r() - 0.5) * rx * 2, z = cz + (r() - 0.5) * rx * 2;
         if (rawHeight(x, z) < 1.1 || near(x, z, 2.8) || distPoly(x, z, CANAL) < 1) continue;
-        const st = standee(houseCvs[(ti * 3 + i) % houseCvs.length], 1.6 + r() * 0.6, { shadow: !small });
-        st.holder.position.set(x, heightAt(x, z), z); deco.add(st.holder); billboards.push(st.holder); i++;
+        const pc = houseBox(1 + ((ti * 5 + i) % 9), x, z, r, !small);
+        deco.add(pc.holder); pieces.push(pc); i++;
       }
     });
   }
+  pieces.forEach((pc, i) => {
+    pc.spring = new FlapSpring({ size: 0.3, jitter: Math.sin(i * 12.9898) }); pc.spring.set(1);
+    pc.delay = 0.3 + Math.hypot(pc.holder.position.x, pc.holder.position.z) * 0.022 + (i % 7) * 0.03;
+    pc.pivot.rotation.x = -Math.PI / 2 + pc.lean;
+  });
+
+  // ---------- 白鷺鷥：在大漢溪與水庫上空慢慢盤旋 ----------
+  const birds = [];
+  {
+    const paint = (w, h, fn) => { const c0 = document.createElement('canvas'); c0.width = w; c0.height = h; const c = c0.getContext('2d'); c.lineJoin = 'round'; fn(c); const t = new THREE.CanvasTexture(c0); t.colorSpace = THREE.SRGBColorSpace; return t; };
+    const edge = (c) => { c.strokeStyle = '#4a2e1f'; c.lineWidth = 3; c.stroke(); };
+    const bodyT = paint(64, 160, (c) => {      // 從上往下看：身體、脖子、頭、黃嘴、黑腳
+      c.strokeStyle = '#2d2a26'; c.lineWidth = 4; c.beginPath(); c.moveTo(26, 120); c.lineTo(24, 156); c.moveTo(38, 120); c.lineTo(40, 156); c.stroke();
+      c.beginPath(); c.ellipse(32, 92, 15, 36, 0, 0, 7); c.fillStyle = '#fbf6ea'; c.fill(); edge(c);
+      c.beginPath(); c.ellipse(32, 46, 6, 20, 0, 0, 7); c.fill(); edge(c);
+      c.beginPath(); c.arc(32, 26, 9, 0, 7); c.fill(); edge(c);
+      c.beginPath(); c.moveTo(28, 20); c.lineTo(32, 2); c.lineTo(36, 20); c.fillStyle = '#e8b43a'; c.fill();
+    });
+    const wingT = paint(160, 64, (c) => {
+      c.beginPath(); c.moveTo(2, 18); c.quadraticCurveTo(80, 4, 156, 22); c.lineTo(140, 34); c.lineTo(150, 40); c.lineTo(128, 46); c.lineTo(134, 54); c.quadraticCurveTo(60, 60, 2, 46); c.closePath();
+      c.fillStyle = '#fbf6ea'; c.fill(); edge(c);
+      c.strokeStyle = 'rgba(150,130,110,.5)'; c.lineWidth = 2; for (let i = 0; i < 4; i++) { c.beginPath(); c.moveTo(60 + i * 20, 30); c.lineTo(70 + i * 22, 52); c.stroke(); }
+    });
+    const mk = (t, w, h, tx) => { const g = new THREE.PlaneGeometry(w, h); g.translate(tx, 0, 0); g.rotateX(Math.PI / 2); return [g, new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide }), new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.4 })]; };
+    const [bg, bm, bd] = mk(bodyT, 0.4, 1.0, 0), [wg, wm, wd] = mk(wingT, 1.15, 0.46, 0.575);
+    const spots = [[16, 40, 14, 15, 0.16], [20, 4, 10, 13, -0.2], [6, 30, 18, 17, 0.12], [24, -24, 9, 12, 0.22]];
+    spots.forEach(([cx, cz, R, y, w], i) => {
+      const g = new THREE.Group(), body = new THREE.Mesh(bg, bm); g.add(body);
+      const wl = new THREE.Group(), wr = new THREE.Group(), ml = new THREE.Mesh(wg, wm), mr = new THREE.Mesh(wg, wm);
+      ml.scale.x = -1; wl.add(ml); wr.add(mr); wl.position.set(-0.12, 0.02, 0.05); wr.position.set(0.12, 0.02, 0.05); g.add(wl, wr);
+      if (!small) for (const m of [body, ml, mr]) { m.castShadow = true; m.customDepthMaterial = m === body ? bd : wd; }
+      g.scale.setScalar(1.1); scene.add(g);
+      birds.push({ g, wl, wr, cx, cz, R, y, w, ph: i * 1.7 });
+    });
+  }
+
   const clouds = [];
   for (let i = 0; i < 9; i++) {
     const t = tex(cloudCanvas(i + 3)), m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: 0.95, depthWrite: false }));
@@ -388,13 +479,13 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   try { quality = Math.min(2, +localStorage.getItem('pw-quality') || 0); } catch { /* 無痕 */ }
   function applyQuality(q, save) {
     quality = q;
-    if (q >= 1) renderer.setPixelRatio(Math.min(devicePixelRatio, 1));
+    if (q >= 1) { renderer.setPixelRatio(Math.min(devicePixelRatio, 1)); lens.enabled = false; }
     if (q >= 2) {
       renderer.setPixelRatio(Math.min(devicePixelRatio, 0.8));
       renderer.shadowMap.enabled = false; sun.castShadow = false;
       scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => { m.needsUpdate = true; }); });
     }
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setSize(container.clientWidth, container.clientHeight); lens.setSize();
     if (save) { try { localStorage.setItem('pw-quality', String(q)); } catch { /* 無痕 */ } onQuality?.(q); }
   }
   if (quality) applyQuality(quality, false);
@@ -478,8 +569,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     for (const id of ids) {
       const c = cards[id];
       if (c.delay > 0) { c.delay -= dt; continue; }
-      const goal = c.target;
-      c.up += (goal - c.up) * Math.min(1, dt * (goal > c.up ? 5 : 4));
+      c.spring.set(c.target); c.up = c.spring.step(dt);   // 像立體書：快速立起、多翻一點再抖兩下停住
       const e = c.up;
       c.pivot.rotation.x = -((1 - e) * Math.PI / 2 * 0.98 + e * lean);
       c.holder.rotation.y = yaw;
@@ -488,7 +578,29 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
       const hs = (hovered === id ? 1.1 : 1) * far; c.holder.scale.setScalar(c.holder.scale.x + (hs - c.holder.scale.x) * 0.2);
       if (c.wig > 0) { c.wig = Math.max(0, c.wig - dt * 0.8); c.pivot.rotation.z = Math.sin(t * 15) * 0.13 * c.wig; } else if (c.pivot.rotation.z) c.pivot.rotation.z = 0;
       const near = route ? Math.min(1, Math.max(0.42, (camera.position.distanceTo(c.holder.position) - 5) / 7)) : 1; // 擋在鏡頭前的立牌變透明
-      c.mesh.material.opacity = (0.35 + 0.65 * e) * near;
+      c.mesh.material.opacity = Math.min(1, 0.35 + 0.65 * e) * near;
+    }
+    // 樹和房子：開場依離中心的距離，一圈圈從地面立起
+    for (const pc of pieces) {
+      if (pc.done) continue;
+      if (pc.delay > 0) { pc.delay -= dt; continue; }
+      const e = pc.spring.step(dt);
+      pc.pivot.rotation.x = -(1 - e) * Math.PI / 2 + pc.lean;
+      if (pc.spring.atRest) pc.done = true;
+    }
+    for (const b of birds) {
+      const a = b.ph + t * b.w, x = b.cx + Math.cos(a) * b.R, z = b.cz + Math.sin(a) * b.R * 0.7;
+      const vx = -Math.sin(a) * Math.sign(b.w), vz = Math.cos(a) * 0.7 * Math.sign(b.w);
+      b.g.position.set(x, b.y + Math.sin(t * 0.7 + b.ph) * 0.6, z);
+      b.g.rotation.y = Math.atan2(vx, vz);
+      const glide = Math.sin(t * 0.45 + b.ph) > -0.2 ? 1 : 0.12, f = Math.sin(t * 5.5 + b.ph * 3) * 0.55 * glide + 0.08;
+      b.wl.rotation.z = -f; b.wr.rotation.z = f;
+    }
+    // 移軸鏡頭的清楚帶子跟著主角（到站時跟著立牌）
+    if (lens.enabled) {
+      focusV.copy(route ? (visit ? visit.tgt : actor.position) : controls.target);
+      if (route && !visit) focusV.y += 1;
+      focusV.project(camera); lens.focus((focusV.y + 1) / 2, dt);
     }
     actor.rotation.y = yaw;
     for (const b of billboards) b.rotation.y = yaw;
@@ -512,7 +624,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
       if (Math.abs(inset.cx) < 0.5 && Math.abs(inset.cy) < 0.5) { if (camera.view && camera.view.enabled) camera.clearViewOffset(); }
       else camera.setViewOffset(w, h, inset.cx, inset.cy, w, h); }
     controls.update();
-    renderer.render(scene, camera);
+    lens.render(scene, camera, t);
     requestAnimationFrame(tick);
   }
 
@@ -523,7 +635,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
 
   new ResizeObserver(() => {
     const w = container.clientWidth, h = container.clientHeight; if (!w || !h) return;
-    renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h); lens.setSize(); camera.aspect = w / h; camera.updateProjectionMatrix();
   }).observe(container);
 
   return {

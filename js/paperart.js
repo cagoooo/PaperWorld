@@ -288,15 +288,26 @@ const DRAW = {
   },
 };
 
-// 把圖案加上白色剪紙邊與紙紋
-function sticker(src, pad = 9) {
+// 剪紙邊（參考 xikhar/papercraft 的做法）：輪廓外一圈細細的深褐色刀口線，
+// 只有朝光的左上緣內側有一道淡淡的亮邊；不再用一整圈白邊（那會像貼紙）
+function sticker(src, pad = 3) {
   const W = src.width, H = src.height;
-  const sil = cv(W, H), s = sil.getContext('2d');
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2; s.drawImage(src, Math.cos(a) * pad, Math.sin(a) * pad); }
-  s.globalCompositeOperation = 'source-in'; s.fillStyle = '#fffdf5'; s.fillRect(0, 0, W, H);
+  // 1) 只取不透明的部分當輪廓（圖層的柔和陰影不算）
+  const img = src.getContext('2d').getImageData(0, 0, W, H), d = img.data;
+  for (let i = 0; i < d.length; i += 4) { const on = d[i + 3] > 120; d[i] = 74; d[i + 1] = 46; d[i + 2] = 31; d[i + 3] = on ? 255 : 0; }
+  const mask = cv(W, H); mask.getContext('2d').putImageData(img, 0, 0);
+  // 2) 往外擴一點，就是刀口線
+  const cut = cv(W, H), k = cut.getContext('2d');
+  for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; k.drawImage(mask, Math.cos(a) * pad, Math.sin(a) * pad); }
+  k.drawImage(mask, 0, 0);
   const out = cv(W, H), o = out.getContext('2d');
-  o.shadowColor = 'rgba(60,40,20,.35)'; o.shadowBlur = 10; o.shadowOffsetY = 5; o.drawImage(sil, 0, 0);
-  o.shadowColor = 'transparent'; o.drawImage(src, 0, 0);
+  o.drawImage(cut, 0, 0); o.drawImage(src, 0, 0);
+  o.globalCompositeOperation = 'destination-in'; o.drawImage(cut, 0, 0); o.globalCompositeOperation = 'source-over';
+  // 3) 朝光那一側的亮邊
+  const lip = cv(W, H), l = lip.getContext('2d'), s = Math.max(2, pad * 0.9);
+  l.drawImage(mask, 0, 0); l.globalCompositeOperation = 'destination-out'; l.drawImage(mask, s, s);
+  l.globalCompositeOperation = 'source-in'; l.fillStyle = 'rgba(255,247,228,.62)'; l.fillRect(0, 0, W, H);
+  o.drawImage(lip, 0, 0);
   // 紙紋
   o.save(); o.globalCompositeOperation = 'source-atop'; const r = rng(7);
   for (let i = 0; i < 2600; i++) { o.fillStyle = `rgba(90,60,30,${r() * 0.06})`; o.fillRect(r() * W, r() * H, 1.6, 1.6); }
@@ -323,7 +334,7 @@ export function spotCard(type, name, color = '#c8463a', num = '') {
   if (num) { circ(c, bx + 50, by + 49, 26, color); txt(c, num, bx + 50, by + 50, 30, '#fff', SANS); }
   c.font = `900 ${fs}px ${SERIF}`; c.fillStyle = '#2d2a26'; c.textAlign = 'center'; c.textBaseline = 'middle';
   c.fillText(name, bx + (num ? 50 + 40 : 35) + tw / 2, by + 50, 430);
-  const out = sticker(art, 8);
+  const out = sticker(art, 4);
   ART_CACHE.set(key, out);
   return out;
 }
@@ -346,7 +357,7 @@ export function walkerCanvas(frame = 0) {
   c.beginPath(); c.arc(112, 52, 54, Math.PI, 0); c.fillStyle = '#ffd23f'; c.fill(); rect(c, 40, 46, 120, 14, '#f0b72a', 7);
   sh(c, false); circ(c, 96, 78, 5, '#2d2a26'); circ(c, 130, 78, 5, '#2d2a26'); circ(c, 86, 92, 7, 'rgba(255,120,120,.45)'); circ(c, 140, 92, 7, 'rgba(255,120,120,.45)');
   c.beginPath(); c.arc(113, 92, 10, 0.2, Math.PI - 0.2); c.strokeStyle = '#2d2a26'; c.lineWidth = 3; c.stroke();
-  return sticker(c0, 7);
+  return sticker(c0, 3);
 }
 export function busCanvas() {
   const W = 420, H = 240, c0 = cv(W, H), c = c0.getContext('2d'); sh(c);
@@ -354,7 +365,7 @@ export function busCanvas() {
   windows(c, 50, 62, 5, 1, 56, 56, 12, 0, '#9fd0e6');
   circ(c, 100, 196, 28, '#333'); circ(c, 320, 196, 28, '#333'); circ(c, 100, 196, 12, '#bbb'); circ(c, 320, 196, 12, '#bbb');
   sh(c, false); txt(c, '石門國小 走讀專車', 210, 152, 18, '#fff');
-  return sticker(c0, 7);
+  return sticker(c0, 3);
 }
 export function treeCanvas(kind = 0) {
   const c0 = cv(200, 260), c = c0.getContext('2d'); sh(c, true, 0.8); c.translate(100, 250);
@@ -364,7 +375,7 @@ export function treeCanvas(kind = 0) {
   else if (kind === 2) maple(c, 0, 0, 1.7, '#d9552f');
   else if (kind === 3) tree(c, 0, 0, 1.5, greens[2]);
   else pine(c, 0, 0, 2.0, greens[3]);
-  return sticker(c0, 5);
+  return sticker(c0, 3);
 }
 export function houseCanvas(seed = 1) {
   const c0 = cv(240, 220), c = c0.getContext('2d'), r = rng(seed); sh(c, true, 0.8);
@@ -374,7 +385,7 @@ export function houseCanvas(seed = 1) {
   if (r() < 0.5) poly(c, [[x - 10, 214 - h], [120, 150 - h], [x + w + 10, 214 - h]], roofs[(r() * roofs.length) | 0]);
   else rect(c, x - 6, 200 - h, w + 12, 16, roofs[(r() * roofs.length) | 0], 3);
   windows(c, x + 14, 226 - h, Math.max(1, Math.floor((w - 20) / 34)), Math.max(1, Math.floor((h - 30) / 40)), 22, 22, 12, 16, '#9fd0e6');
-  return sticker(c0, 5);
+  return sticker(c0, 3);
 }
 export function labelCanvas(text, color = '#2d2a26', size = 64) {
   const c0 = cv(64, 64), m = c0.getContext('2d'); m.font = `900 ${size}px ${SERIF}`;
@@ -409,4 +420,60 @@ export function waterTexture(size = 256) {
   }
   for (let i = 0; i < 2500; i++) { c.fillStyle = `rgba(30,60,90,${r() * 0.06})`; c.fillRect(r() * size, r() * size, 1.4, 1.4); }
   return c0;
+}
+
+// ---------- 摺盒房子的印刷面（透天厝、紅瓦屋）----------
+const HOUSE_CACHE = new Map();
+/** 回傳一間房子各面的貼圖：front 有門、side 只有窗、roof 瓦片；flat=true 是平頂透天厝 */
+export function houseFaces(seed = 1) {
+  if (HOUSE_CACHE.has(seed)) return HOUSE_CACHE.get(seed);
+  const r = rng(seed * 7919 + 3);
+  const flat = r() < 0.6, floors = flat ? 2 + (r() < 0.45 ? 1 : 0) : 1;
+  const walls = flat ? ['#efe4cf', '#e6d9c2', '#f2dccb', '#dfe3d6', '#ecd8b8'] : ['#f1e2c4', '#ead6b3', '#f4e7cf'];
+  const wall = walls[(r() * walls.length) | 0];
+  const trim = flat ? ['#b9644a', '#5e7e9a', '#8a9a6a', '#a07a52'][(r() * 4) | 0] : '#9a4a33';
+  const face = (w, h, door) => {
+    const c0 = cv(w, h), c = c0.getContext('2d');
+    c.fillStyle = wall; c.fillRect(0, 0, w, h);
+    for (let i = 0; i < 900; i++) { c.fillStyle = `rgba(90,60,30,${r() * 0.07})`; c.fillRect(r() * w, r() * h, 1.5, 1.5); }
+    const fh = h / floors;
+    for (let f = 0; f < floors; f++) {
+      const y0 = h - (f + 1) * fh;
+      if (f > 0) { sh(c, true, 0.5); rect(c, 0, y0 + fh - 8, w, 8, trim); sh(c, false); }       // 樓層之間的飾帶
+      const groundDoor = door && f === 0;
+      if (groundDoor) {
+        sh(c, true, 0.6);
+        rect(c, w * 0.3, y0 + fh * 0.32, w * 0.4, fh * 0.68, flat ? '#8f9aa3' : '#7a4a2e', 3);     // 鐵捲門／木門
+        sh(c, false);
+        if (flat) for (let k = 1; k < 7; k++) line(c, w * 0.31, y0 + fh * 0.32 + k * fh * 0.095, w * 0.69, y0 + fh * 0.32 + k * fh * 0.095, 'rgba(50,60,70,.35)', 2);
+        else circ(c, w * 0.62, y0 + fh * 0.68, 4, '#e8c060');
+      } else {
+        const n = w > 200 ? 2 : 1, ww = w * (n === 2 ? 0.26 : 0.36), wh = fh * 0.42;
+        for (let k = 0; k < n; k++) {
+          const x = n === 2 ? w * (0.16 + k * 0.42) : (w - ww) / 2, y = y0 + fh * 0.26;
+          sh(c, true, 0.5); rect(c, x - 5, y - 5, ww + 10, wh + 10, '#fbf6ea', 3); sh(c, false);
+          rect(c, x, y, ww, wh, '#8fc3dc', 2); line(c, x + ww / 2, y, x + ww / 2, y + wh, '#fbf6ea', 4);
+          if (flat && f > 0) for (let b = 0; b < 4; b++) line(c, x - 4, y + wh * (0.55 + b * 0.15), x + ww + 4, y + wh * (0.55 + b * 0.15), 'rgba(60,50,40,.55)', 2); // 鐵窗
+        }
+      }
+    }
+    if (flat) { rect(c, 0, 0, w, 10, trim); }                                                       // 女兒牆壓頂
+    return c0;
+  };
+  const roof = (() => {
+    const c0 = cv(256, 256), c = c0.getContext('2d'), base = ['#b9462f', '#a9553f', '#c0583a'][(r() * 3) | 0];
+    c.fillStyle = base; c.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 32) for (let x = (y / 32) % 2 ? -16 : 0; x < 256; x += 32) {     // 一排排瓦片
+      sh(c, true, 0.45); c.beginPath(); c.arc(x + 16, y + 26, 16, 0, Math.PI); c.fillStyle = shade(base, 0.08 + r() * 0.06); c.fill(); sh(c, false);
+    }
+    return c0;
+  })();
+  const top = (() => {                                                                              // 平頂：水泥色、水塔
+    const c0 = cv(128, 128), c = c0.getContext('2d'); c.fillStyle = '#d8d0c0'; c.fillRect(0, 0, 128, 128);
+    for (let i = 0; i < 500; i++) { c.fillStyle = `rgba(80,70,60,${r() * 0.08})`; c.fillRect(r() * 128, r() * 128, 1.5, 1.5); }
+    c.strokeStyle = trim; c.lineWidth = 10; c.strokeRect(0, 0, 128, 128); return c0;
+  })();
+  const res = { flat, floors, wall, trim, front: face(256, 96 * floors + 40, true), side: face(200, 96 * floors + 40, false), roof, top };
+  HOUSE_CACHE.set(seed, res);
+  return res;
 }

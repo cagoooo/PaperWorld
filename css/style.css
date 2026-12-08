@@ -422,3 +422,16 @@ body.pp-open{overflow:hidden}
   .pop__acts .btn{min-height:56px;font-size:14px;padding:6px 4px}
   .pop__acts .btn .ic{font-size:19px}
 }
+
+/* ===== 紙張介面（參考 xikhar/papercraft 的 paper UI 做法）=====
+   面板：刀口細線＋朝光左上的亮邊＋卡紙厚度＋貼地的近陰影與遠陰影
+   按鈕：按下去像卡紙被壓平（往右下沉一點、厚度和陰影消失） */
+:root{--cut-line:rgba(74,46,31,.42);--cut-lip:rgba(255,250,238,.9);--card-edge:#dcc8a2}
+.paper{box-shadow:inset 1px 1px 0 var(--cut-lip),0 0 0 1px var(--cut-line),1px 2px 0 1px var(--card-edge),2px 4px 3px rgba(74,46,31,.26),12px 16px 28px rgba(74,46,31,.15)}
+.btn,.ctl,.chip,.tool{transition:transform .08s,box-shadow .08s,background .2s}
+.ctl:not(:disabled):hover,.chip:hover{transform:translateY(-1px)}
+.btn:not(:disabled):active,.ctl:not(:disabled):active,.chip:active,.tool:active{transform:translate(1px,2px);box-shadow:inset 1px 1px 0 var(--cut-lip),0 0 0 1px var(--cut-line),1px 1px 1px rgba(74,46,31,.4)}
+/* 護照像一張紙從下面滑上來 */
+.pp{animation:sheetIn .7s cubic-bezier(.65,0,.35,1) both}
+@keyframes sheetIn{from{transform:translateY(105vh) rotate(-4deg)}}
+@media (prefers-reduced-motion:reduce){.pp,.chooser__card,.pop{animation:none}.btn,.ctl,.chip,.tool{transition:none}}
