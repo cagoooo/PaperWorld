@@ -46,7 +46,7 @@ $('.pop__stamp', pop).onclick = (e) => {
   const r = e.currentTarget.getBoundingClientRect(); s.style.left = `${r.left + r.width / 2}px`; s.style.top = `${r.top}px`;
   document.body.append(s); setTimeout(() => s.remove(), 1400);
 };
-$('.btn--say', pop).onclick = (e) => { if (e.currentTarget.classList.contains('is-on')) { narrator.stop(); return; } const id = pop.dataset.spot; if (!id) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(narration(id)); };
+$('.btn--say', pop).onclick = (e) => { if (e.currentTarget.classList.contains('is-on')) { narrator.stop(); return; } const id = pop.dataset.spot; if (!id) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(narration(id), id); };
 $('.pop__x', pop).onclick = () => { pop.hidden = true; narrator.stop(); };
 function syncInset() {
   if (!world) return;
@@ -163,7 +163,7 @@ const voiceBtn = $('#voiceBtn');
 function voiceLabel() { const on = narrator.on; $('.tx', voiceBtn).textContent = narrator.supported ? (on ? '導覽開' : '導覽關') : '無語音'; voiceBtn.setAttribute('aria-pressed', on); voiceBtn.classList.toggle('is-off', !on); }
 voiceLabel();
 if (!narrator.supported) voiceBtn.disabled = true;
-voiceBtn.onclick = () => { narrator.on = !narrator.on; voiceLabel(); if (narrator.on && !pop.hidden && pop.dataset.spot) narrator.speak(narration(pop.dataset.spot)); };
+voiceBtn.onclick = () => { narrator.on = !narrator.on; voiceLabel(); if (narrator.on && !pop.hidden && pop.dataset.spot) narrator.speak(narration(pop.dataset.spot), pop.dataset.spot); };
 let holdTimer = 0;
 // 念的時候「念給我聽」變成「停止朗讀」，再按一次就停
 const sayBtn = $('.btn--say', pop);
@@ -368,7 +368,7 @@ function selectMapSpot(id, scroll = false) {
         showPop(id, `第 ${i + 1} 站｜${world?.route?.grade ?? ''}・${world?.route?.mode ?? ''}`);
         pop.dataset.auto = '1';
         sfx.play('arrive');
-        setTimeout(() => { if (pop.dataset.spot === id && !pop.hidden) narrator.speak(narration(id)); }, 700);
+        setTimeout(() => { if (pop.dataset.spot === id && !pop.hidden) narrator.speak(narration(id), id); }, 700);
       },
       onProgress, onStatus, onFinish,
       onSound: (k) => sfx.play(k),

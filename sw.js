@@ -1,6 +1,6 @@
 // 走讀魚鄉 Service Worker
 // BUILD_VERSION 由 scripts/bump-version.ps1 自動更新；每次改版 sw.js 內容就會不同，瀏覽器才會偵測到新版。
-const BUILD_VERSION = "1.5.0";
+const BUILD_VERSION = "1.6.0";
 const CACHE_PREFIX = 'paperworld-';            // cagoooo.github.io 底下各工具共用網域，只動自己前綴的快取
 const CACHE_NAME = CACHE_PREFIX + BUILD_VERSION;
 const FONT_CACHE = CACHE_PREFIX + 'fonts';      // 字型不常變，跨版本共用
@@ -12,7 +12,7 @@ const PRECACHE = [
   './icons/icon-192.png', './icons/icon-512.png',
   './vendor/three/three.module.js', './vendor/three/addons/controls/OrbitControls.js',
   './vendor/leaflet/leaflet.js', './vendor/leaflet/leaflet.css',
-  './audio/sfx/arrive.mp3', './audio/sfx/page.mp3', './audio/sfx/stamp.mp3', './audio/sfx/fold.mp3', './audio/sfx/flick.mp3',
+  './audio/sfx/arrive.mp3', './audio/sfx/page.mp3', './audio/sfx/stamp.mp3', './audio/sfx/fold.mp3', './audio/sfx/flick.mp3', './audio/voice/manifest.json',
 ];
 
 self.addEventListener('install', (event) => {
@@ -58,7 +58,7 @@ self.addEventListener('fetch', (event) => {
     const fromCache = async () => (await cache.match(req)) || (await cache.match(req, { ignoreSearch: true })) ||
       (req.mode === 'navigate' ? await cache.match('./index.html') : undefined);
     const net = fetch(req, { cache: 'no-cache' }).then((res) => {
-      if (res && res.ok && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});
+      if (res && res.status === 200 && res.type === 'basic') cache.put(req, res.clone()).catch(() => {});   // 206 分段回應不能存
       return res;
     });
     net.catch(() => {});

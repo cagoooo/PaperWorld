@@ -3,3 +3,5 @@
 *.docx
 *.pptx
 node_modules/
+scripts/tts/takes/
+scripts/tts/__pycache__/

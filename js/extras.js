@@ -25,10 +25,22 @@ export const sfx = {
   },
 };
 
-// ---------- 語音導覽（瀏覽器內建中文語音，免費、不用網路金鑰） ----------
+// ---------- 語音導覽 ----------
+// 景點介紹用 Gemini 3.8 Flash TTS 預先錄好的真人感語音（audio/voice/*.mp3，scripts/tts/make_voice.py 產生）；
+// 網頁裡不放任何金鑰。稿子改了還沒重錄、或檔案載不到時，才退回瀏覽器內建語音。
 export const narrator = (() => {
   const ok = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
-  let on = ok && store.get('pw-voice', 'on') !== 'off', voice = null, token = 0;
+  const canAudio = typeof Audio === 'function';
+  let on = (ok || canAudio) && store.get('pw-voice', 'on') !== 'off', voice = null, token = 0;
+  let manifest = {};
+  fetch('audio/voice/manifest.json').then((r) => (r.ok ? r.json() : {})).then((m) => { manifest = m || {}; }).catch(() => {});
+  const player = canAudio ? new Audio() : null;
+  if (player) {
+    player.preload = 'auto';
+    // iPad／iPhone：第一次點畫面時先讓播放器「出聲一次」（一段 0.01 秒的靜音），之後到站自動念才不會被擋
+    const prime = () => { if (!player.src) { player.src = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'; player.play().catch(() => {}); } };
+    addEventListener('pointerdown', prime, { once: true, capture: true });
+  }
   const hooks = { start: () => {}, end: () => {} };
   function pickVoice() {
     if (!ok) return;
@@ -37,11 +49,29 @@ export const narrator = (() => {
     voice = vs.filter((v) => score(v) >= 10).sort((a, b) => score(b) - score(a))[0] || null;
   }
   if (ok) { pickVoice(); speechSynthesis.addEventListener?.('voiceschanged', pickVoice); }
-  function stop() { if (!ok) return; token++; speechSynthesis.cancel(); hooks.end(); }
-  function speak(text) {
-    if (!ok || !on || !text) return false;
+  function stop() { token++; if (player) player.pause(); if (ok) speechSynthesis.cancel(); hooks.end(); }
+  function speak(text, id) {
+    if (!on || !text) return false;
+    const rec = player && id && manifest[id] && manifest[id].text === text;
+    if (!rec && !ok) return false;
     stop();
     const my = ++token;
+    if (rec) {
+      player.src = `audio/voice/${id}.mp3`;
+      player.onended = () => { if (my === token) hooks.end(); };
+      player.onerror = () => { if (my === token) { if (ok) synth(text, my); else hooks.end(); } };
+      hooks.start();
+      player.play().catch((e) => {
+        if (my !== token) return;
+        if (e && e.name === 'NotAllowedError') hooks.end();   // 瀏覽器規定要先點過畫面才能出聲
+        else if (ok) synth(text, my); else hooks.end();
+      });
+      return true;
+    }
+    hooks.start(); synth(text, my);
+    return true;
+  }
+  function synth(text, my) {
     // 一句一句念：Chrome 念太長的句子會中途停住
     const parts = String(text).replace(/\s+/g, ' ').split(/(?<=[。！？；!?])/).map((s) => s.trim()).filter(Boolean);
     let i = 0;
@@ -54,13 +84,12 @@ export const narrator = (() => {
       u.onend = next; u.onerror = () => { if (my === token) hooks.end(); };
       speechSynthesis.speak(u);
     };
-    hooks.start(); next();
-    return true;
+    next();
   }
   return {
-    supported: ok, speak, stop,
+    supported: ok || canAudio, speak, stop,
     get on() { return on; },
-    set on(v) { on = !!v && ok; store.set('pw-voice', on ? 'on' : 'off'); if (!on) stop(); },
+    set on(v) { on = !!v && (ok || canAudio); store.set('pw-voice', on ? 'on' : 'off'); if (!on) stop(); },
     onStart(fn) { hooks.start = fn; }, onEnd(fn) { hooks.end = fn; },
   };
 })();
