@@ -484,3 +484,51 @@ export function houseFaces(seed = 1) {
   HOUSE_CACHE.set(seed, res);
   return res;
 }
+
+// ---------- 紙雕魚：大頭鰱（0）、草魚（1）、烏鰡（2）；側面、頭朝右 ----------
+const FISH_ART = new Map();
+export function fishCanvas(kind = 0) {
+  if (FISH_ART.has(kind)) return FISH_ART.get(kind);
+  const W = 400, H = 200, c0 = cv(W, H), c = c0.getContext('2d');
+  const P = [
+    { body: '#9fb2bb', back: '#6f8794', belly: '#eef2f0', fin: '#7f97a3', head: 1.35, len: 1.0, tall: 1.05 },   // 大頭鰱：頭特別大
+    { body: '#a7ad62', back: '#7d8740', belly: '#efe9c8', fin: '#8f8a4a', head: 0.95, len: 1.12, tall: 0.82 }, // 草魚：長長的
+    { body: '#5b6670', back: '#363e47', belly: '#9aa3a8', fin: '#454d55', head: 1.0, len: 1.06, tall: 0.92 },  // 烏鰡：深黑色
+  ][kind] || null;
+  const p = P || { body: '#9fb2bb', back: '#6f8794', belly: '#eef2f0', fin: '#7f97a3', head: 1, len: 1, tall: 1 };
+  const cx = 205, cy = 104, rx = 118 * p.len, ry = 52 * p.tall;
+  sh(c);
+  // 尾鰭（分叉）
+  poly(c, [[cx - rx + 14, cy], [cx - rx - 62, cy - 52], [cx - rx - 40, cy], [cx - rx - 62, cy + 52]], p.fin);
+  // 背鰭、腹鰭
+  poly(c, [[cx - 30, cy - ry + 6], [cx - 6, cy - ry - 34], [cx + 30, cy - ry + 2]], p.fin);
+  poly(c, [[cx - 40, cy + ry - 8], [cx - 22, cy + ry + 22], [cx - 2, cy + ry - 6]], p.fin);
+  // 身體：一層背色、一層身體、一層肚子（像疊起來的色紙）
+  ell(c, cx, cy, rx, ry, p.back);
+  sh(c, true, 0.6);
+  c.save(); c.beginPath(); c.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); c.clip();
+  ell(c, cx, cy + ry * 0.28, rx * 1.02, ry * 0.85, p.body);
+  ell(c, cx + 8, cy + ry * 0.78, rx * 0.9, ry * 0.5, p.belly);
+  sh(c, false);
+  // 鱗片：一排排小弧線
+  c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 2.2;
+  for (let x = cx - rx * 0.6; x < cx + rx * 0.35; x += 18) for (let y = cy - ry * 0.55; y < cy + ry * 0.5; y += 18) {
+    c.beginPath(); c.arc(x + ((y / 18) % 2) * 9, y, 9, -1.1, 1.1); c.stroke();
+  }
+  // 頭（大頭鰱比較大）
+  sh(c, true, 0.5);
+  const hx = cx + rx * 0.62, hr = ry * 0.86 * p.head;
+  ell(c, hx, cy + 2, hr * 0.9, hr, shade(p.body, -0.08));
+  c.restore();
+  sh(c, false);
+  // 鰓蓋線、眼睛、嘴
+  c.strokeStyle = 'rgba(40,30,20,.35)'; c.lineWidth = 3; c.beginPath(); c.arc(hx - hr * 0.35, cy + 2, hr * 0.75, -1.1, 1.1); c.stroke();
+  const ex = cx + rx * (kind === 0 ? 0.74 : 0.8), ey = cy + (kind === 0 ? 10 : -6);
+  circ(c, ex, ey, 11, '#fffaf0'); circ(c, ex + 2, ey, 6, '#2d2a26'); circ(c, ex + 4, ey - 2, 2, '#fff');
+  c.strokeStyle = '#4a2e1f'; c.lineWidth = 3; c.beginPath(); c.moveTo(cx + rx - 4, cy + 12); c.quadraticCurveTo(cx + rx - 14, cy + 20, cx + rx - 24, cy + 16); c.stroke();
+  // 胸鰭（貼在身上的一小片）
+  sh(c, true, 0.5); poly(c, [[cx + rx * 0.3, cy + 16], [cx + rx * 0.05, cy + 34], [cx + rx * 0.28, cy + 40]], p.fin);
+  const out = sticker(c0, 3);
+  FISH_ART.set(kind, out);
+  return out;
+}

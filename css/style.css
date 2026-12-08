@@ -448,3 +448,50 @@ body.pp-open{overflow:hidden}
 
 /* 自由逛時不顯示空白的狀態小卡（.status 的 display:flex 會蓋掉 hidden） */
 .status[hidden]{display:none}
+
+/* ===== 魚鄉小百科 ===== */
+.sec--water{background:linear-gradient(180deg,#e6f1f2,#d7e9ea) ,var(--noise);background-blend-mode:multiply}
+.xian{display:grid;grid-template-columns:minmax(180px,250px) 1fr;gap:clamp(16px,2vw,28px);align-items:start}
+.xian__word{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;padding:18px 10px;font:900 clamp(52px,5.2vw,80px)/1.05 var(--serif);color:#2f6f8f;aspect-ratio:1;overflow:hidden;text-shadow:0 3px 0 rgba(0,0,0,.12)}
+.xian__word span{width:50%;text-align:center}
+.xian__word span:first-child{width:100%}
+.xian__word span:nth-child(2){transform:rotate(-6deg)}.xian__word span:nth-child(3){transform:rotate(6deg)}
+.xian__txt{padding:22px 24px}
+.xian__txt h3{margin:0 0 8px;font:900 var(--fs-lg) var(--serif)}
+.xian__txt h3 b{color:#2f6f8f;font-size:1.3em}
+.xian__txt h4{margin:14px 0 6px}
+.xian__themes{list-style:none;margin:10px 0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.xian__themes li{display:grid;gap:2px;background:#f4f8f8;border-radius:8px;padding:10px;border-top:4px solid #2f7fa6;text-align:center}
+.xian__themes b{font:900 1.8em/1 var(--serif);color:#2f6f8f}
+.xian__themes span{font-weight:700}
+.xian__themes small{color:var(--muted)}
+.xian__walks{margin:0 0 12px;padding-left:1.2em}
+.fish__h{margin:clamp(28px,3vw,44px) 0 14px;font:900 var(--fs-lg) var(--serif)}
+.fishcards{display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(14px,1.6vw,22px)}
+.fishcard{padding:16px 18px 18px;border-top:6px solid var(--c);display:flex;flex-direction:column;gap:6px}
+.fishcard img{width:100%;max-width:240px;height:auto;align-self:center;filter:drop-shadow(0 4px 4px rgba(0,0,0,.15));transition:transform .3s}
+.fishcard:hover img{transform:rotate(-4deg) translateY(-4px)}
+.fishcard h3{margin:4px 0 0;font:900 var(--fs-lg) var(--serif)}
+.fishcard p{margin:0}
+.fishcard__food{font-weight:700}
+.fishcard__fact{color:var(--muted);font-size:var(--fs-sm)}
+.fishcard__say{margin-top:auto;align-self:flex-start}
+#fishsec .btn--say.is-on{background:#2f7fa6;color:#fff}
+.fishflow{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(10px,1.4vw,18px);counter-reset:f}
+.fishflow li{position:relative;background:#fff;border-radius:8px;padding:16px;box-shadow:0 3px 0 #c9dcdc,0 8px 18px rgba(30,60,70,.1)}
+.fishflow li:not(:last-child)::after{content:'➜';position:absolute;right:-16px;top:50%;transform:translateY(-50%);color:#2f7fa6;font-size:20px;z-index:1}
+.fishflow__ic{font-size:30px}
+.fishflow b{display:block;margin:6px 0 4px}
+.fishflow p{margin:0;font-size:var(--fs-sm);color:var(--muted)}
+.pop__fishimg{display:block;width:150px;height:auto;margin:4px 0 -4px;filter:drop-shadow(0 3px 3px rgba(0,0,0,.15))}
+@media (max-width:900px){
+  .xian{grid-template-columns:1fr}
+  .xian__word{max-width:220px;justify-self:center}
+  .xian__themes{grid-template-columns:repeat(2,1fr)}
+  .fishcards{grid-template-columns:1fr}
+  .fishcard{display:grid;grid-template-columns:120px 1fr;column-gap:14px}
+  .fishcard img{grid-row:1/6;max-width:120px}
+  .fishflow{grid-template-columns:1fr 1fr}
+  .fishflow li::after{display:none}
+}
+@media (max-width:480px){.fishcard{grid-template-columns:1fr}.fishcard img{grid-row:auto;max-width:180px}.fishflow{grid-template-columns:1fr}}

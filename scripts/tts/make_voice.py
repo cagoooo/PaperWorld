@@ -33,7 +33,7 @@ STYLE = "Warm, friendly tour guide for elementary school students, speaking at a
 OUT = ROOT / "audio" / "voice"
 TAKES = HERE / "takes"
 # 只改「送去念的字」，網站顯示的文字不變（數字念法、破音字）
-SPOKEN = {"400 萬": "四百萬", "「水→？→？→電」": "「水，箭頭，問號，箭頭，問號，箭頭，電」"}
+SPOKEN = {"400 萬": "四百萬", "「水→？→？→電」": "「水，箭頭，問號，箭頭，問號，箭頭，電」", "鱻": "鮮", "烏鰡": "烏留"}
 
 
 def spoken(text):

@@ -41,7 +41,7 @@ export const narrator = (() => {
     const prime = () => { if (!player.src) { player.src = 'data:audio/wav;base64,UklGRsQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'; player.play().catch(() => {}); } };
     addEventListener('pointerdown', prime, { once: true, capture: true });
   }
-  const hooks = { start: () => {}, end: () => {} };
+  const fns = { start: [], end: [] }, hooks = { start: () => fns.start.forEach((f) => f()), end: () => fns.end.forEach((f) => f()) };
   function pickVoice() {
     if (!ok) return;
     const vs = speechSynthesis.getVoices();
@@ -90,7 +90,7 @@ export const narrator = (() => {
     supported: ok || canAudio, speak, stop,
     get on() { return on; },
     set on(v) { on = !!v && (ok || canAudio); store.set('pw-voice', on ? 'on' : 'off'); if (!on) stop(); },
-    onStart(fn) { hooks.start = fn; }, onEnd(fn) { hooks.end = fn; },
+    onStart(fn) { fns.start.push(fn); }, onEnd(fn) { fns.end.push(fn); },
   };
 })();
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SPOTS, ROUTES, FACES } from './data.js';
-import { spotCard, walkerCanvas, busCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture } from './paperart.js';
+import { spotCard, walkerCanvas, busCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture, fishCanvas } from './paperart.js';
 import { FlapSpring, createLens } from './paperfx.js';
 
 const LAT0 = 24.828, LNG0 = 121.245, KX = 2527, KZ = 2764; // 1 單位 ≈ 40 公尺
@@ -47,7 +47,7 @@ function rawHeight(x, z) {
 export function heightAt(x, z) { return Math.floor(rawHeight(x, z) / STEP) * STEP; }
 const LEVEL_COLORS = ['#d9cba2', '#cbd99a', '#b8d08a', '#a3c47c', '#8db66f', '#77a564', '#62935a', '#517f50', '#456e46', '#3d6240', '#365a3a'];
 
-export function createWorld(container, { onSelect, onArrive, onProgress, onReady, onStatus, onFinish, onQuality, onSound } = {}) {
+export function createWorld(container, { onSelect, onArrive, onProgress, onReady, onStatus, onFinish, onQuality, onSound, onFish } = {}) {
   const small = Math.min(innerWidth, innerHeight) < 700;
   // 「減少動態」：系統設定不要晃動時，紙片不彈跳、鏡頭不搖、不自動旋轉
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -337,6 +337,76 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     });
   }
 
+  // ---------- 魚：水庫和大漢溪裡的紙魚會跳出水面；活魚街掛著紙魚旗 ----------
+  const FISH_KEYS = ['dt', 'cy', 'wl'];
+  const fishTex = [0, 1, 2].map((k) => tex(fishCanvas(k)));
+  const waterPts = [];
+  for (let x = -30; x <= 30; x += 1.5) for (let z = -58; z <= 60; z += 1.5) if (rawHeight(x, z) < 0.3 && rawHeight(x + 2, z) < 0.4 && rawHeight(x - 2, z) < 0.4) waterPts.push([x, z]);
+  const ringGeo = new THREE.RingGeometry(0.35, 0.5, 28); ringGeo.rotateX(-Math.PI / 2);
+  const jumpers = [], rings = [];
+  for (let i = 0; i < (small ? 4 : 7) && waterPts.length; i++) {
+    const k = i % 3, t = fishTex[k];
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 0.85), new THREE.MeshLambertMaterial({ map: t, alphaTest: 0.4, side: THREE.DoubleSide }));
+    if (!small) { mesh.castShadow = true; mesh.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: t, alphaTest: 0.4 }); }
+    mesh.userData.fish = FISH_KEYS[k];
+    const g = new THREE.Group(); g.add(mesh); g.visible = false; scene.add(g);
+    jumpers.push({ g, mesh, k, wait: 1.5 + i * 1.3 + Math.random() * 3, t: -1, L: 3, H: 2.2, splashed: 0 });
+  }
+  function splash(x, z) {
+    for (let j = 0; j < 2; j++) {
+      const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: '#fffaf0', transparent: true, opacity: 0.85, depthWrite: false }));
+      m.position.set(x, WATER_Y + 0.03, z); m.renderOrder = 3; scene.add(m); rings.push({ m, age: -j * 0.18 });
+    }
+  }
+  function stepFish(dt) {
+    for (const f of jumpers) {
+      if (f.t < 0) {
+        if (calm) continue;   // 減少動態：魚不跳
+        f.wait -= dt; if (f.wait > 0) continue;
+        const [x, z] = waterPts[(Math.random() * waterPts.length) | 0];
+        f.x = x; f.z = z; f.dir = Math.random() * Math.PI * 2; f.t = 0; f.splashed = 0;
+        f.L = 2.4 + Math.random() * 1.4; f.H = 1.6 + Math.random() * 1.2; f.dur = 1.05 + Math.random() * 0.35;
+        f.g.rotation.set(0, f.dir, 0); f.g.visible = true;
+      }
+      f.t += dt / f.dur;
+      const t = Math.min(1, f.t), ux = Math.cos(f.dir), uz = -Math.sin(f.dir), d = (t - 0.5) * f.L;
+      f.g.position.set(f.x + ux * d, WATER_Y - 0.35 + f.H * 4 * t * (1 - t), f.z + uz * d);
+      f.mesh.rotation.z = Math.atan2(f.H * 4 * (1 - 2 * t), f.L) * 0.9;
+      f.mesh.rotation.y = Math.sin(t * 22) * 0.18;   // 甩尾
+      if (f.splashed === 0 && t > 0.08) { f.splashed = 1; splash(f.x - ux * f.L * 0.42, f.z - uz * f.L * 0.42); }
+      if (f.splashed === 1 && t > 0.92) { f.splashed = 2; splash(f.x + ux * f.L * 0.42, f.z + uz * f.L * 0.42); }
+      if (f.t >= 1) { f.t = -1; f.g.visible = false; f.wait = 4 + Math.random() * 7; }
+    }
+    for (let i = rings.length - 1; i >= 0; i--) {
+      const r = rings[i]; r.age += dt; if (r.age < 0) { r.m.visible = false; continue; }
+      r.m.visible = true; r.m.scale.setScalar(1 + r.age * 3.2); r.m.material.opacity = Math.max(0, 0.85 * (1 - r.age / 1.1));
+      if (r.age > 1.1) { scene.remove(r.m); r.m.material.dispose(); rings.splice(i, 1); }
+    }
+  }
+  // 活魚街的紙魚旗：三根竹竿，魚旗在風裡飄
+  const flags = [];
+  if (P.huoyu) {
+    const pole = new THREE.MeshLambertMaterial({ color: '#8a6a3e' });
+    [[-3.2, -1.6, 0], [3.0, -1.4, 1], [0.4, -3.4, 2]].forEach(([ox, oz, k], i) => {
+      const x = P.huoyu.x + ox, z = P.huoyu.z + oz, y = heightAt(x, z), h = 4.6 + i * 0.5;
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, h, 8), pole); st.position.set(x, y + h / 2, z); st.castShadow = !small; scene.add(st);
+      const geo = new THREE.PlaneGeometry(2.2, 1.1, 14, 1); geo.translate(-1.1, 0, 0);
+      const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: fishTex[k], alphaTest: 0.4, side: THREE.DoubleSide }));
+      m.userData.fish = FISH_KEYS[k];
+      const g = new THREE.Group(); g.position.set(x, y + h - 0.7, z); g.rotation.y = 0.5 + i * 0.25; g.add(m); scene.add(g);
+      if (!small) { m.castShadow = true; m.customDepthMaterial = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: fishTex[k], alphaTest: 0.4 }); }
+      flags.push({ m, g, base: geo.attributes.position.array.slice(), ph: i * 1.7 });
+    });
+  }
+  function stepFlags(t) {
+    for (const f of flags) {
+      const a = f.m.geometry.attributes.position, b = f.base, amp = calm ? 0.04 : 0.16;
+      for (let i = 0; i < a.count; i++) { const x = b[i * 3]; a.array[i * 3 + 2] = Math.sin(t * 3.2 + x * 2.4 + f.ph) * amp * (-x / 2.2); }
+      a.needsUpdate = true; f.g.rotation.y += (0.5 + Math.sin(t * 0.4 + f.ph) * 0.25 - f.g.rotation.y) * 0.02;
+    }
+  }
+  const fishMeshes = [...jumpers.map((f) => f.mesh), ...flags.map((f) => f.m)];
+
   const clouds = [];
   for (let i = 0; i < 9; i++) {
     const t = tex(cloudCanvas(i + 3)), m = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: 0.95, depthWrite: false }));
@@ -360,6 +430,11 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   const schoolP = P.school;
   controls.addEventListener('start', () => { lastUser = clock.elapsedTime; });
 
+  const routeFishGeo = (() => {
+    const f = new THREE.Shape();
+    f.moveTo(0.36, 0); f.quadraticCurveTo(0.12, 0.21, -0.16, 0.07); f.lineTo(-0.36, 0.19); f.lineTo(-0.29, 0); f.lineTo(-0.36, -0.19); f.lineTo(-0.16, -0.07); f.quadraticCurveTo(0.12, -0.21, 0.36, 0);
+    const g = new THREE.ExtrudeGeometry(f, { depth: 0.07, bevelEnabled: false }); g.rotateX(-Math.PI / 2); return g;
+  })();
   function buildRoute(r) {
     routeGroup.clear();
     const way = [new THREE.Vector3(schoolP.x, 0, schoolP.z + 2.4)];
@@ -377,11 +452,12 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     const lens = curve.getLengths(), N = lens.length - 1;
     stopS = way.slice(1).map((w) => { let best = 0, bd = 1e9; for (let i = 0; i <= N; i += 2) { const p = curve.getPointAt(Math.min(1, lens[i] / total)); const d = p.distanceTo(w); if (d < bd) { bd = d; best = lens[i]; } } return best; });
     busEnd = r.bus ? stopS[0] : 0;
-    // 路線上的紙點
-    const dotGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.08, 12), m1 = new THREE.MeshLambertMaterial({ color: r.color }), m2 = new THREE.MeshLambertMaterial({ color: '#fffaf0' });
+    // 路線上的小紙魚：一隻隻朝前進方向游，跟著小魚走就對了（走讀魚鄉）
+    const m1 = new THREE.MeshLambertMaterial({ color: r.color }), m2 = new THREE.MeshLambertMaterial({ color: '#fffaf0' });
     for (let s = 0.4; s < total; s += 0.75) {
-      const p = curve.getPointAt(s / total), d = new THREE.Mesh(dotGeo, s < busEnd ? m2 : m1);
-      d.position.set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y) + 0.06, p.z); d.receiveShadow = true; routeGroup.add(d);
+      const u = s / total, p = curve.getPointAt(u), tg = curve.getTangentAt(u), d = new THREE.Mesh(routeFishGeo, s < busEnd ? m2 : m1);
+      d.position.set(p.x, Math.max(heightAt(p.x, p.z), WATER_Y) + 0.03, p.z); d.rotation.y = Math.atan2(-tg.z, tg.x);
+      d.receiveShadow = true; d.castShadow = !small; routeGroup.add(d);
     }
     // 起點旗
     const flag = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.4, 4), new THREE.MeshLambertMaterial({ color: r.color }));
@@ -509,6 +585,8 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     ray.setFromCamera(mouse, camera);
     const hit = ray.intersectObjects(cardMeshes, false).find((h) => cards[h.object.userData.spot]?.ready);
     if (hit) { const id = hit.object.userData.spot; wiggle(id); burst(id); onSelect?.(id); focusSpot(id, false); return; }
+    const fh = ray.intersectObjects(fishMeshes, false).find((h) => h.object.parent.visible);
+    if (fh) { onSound?.('flick'); onFish?.(fh.object.userData.fish); return; }
     const ph = ray.intersectObjects(pieceMeshes, false)[0];
     if (ph) { const pc = ph.object.userData.pc; flick(pc, pc.holder.position.x, pc.holder.position.z); }
   });
@@ -710,6 +788,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     }
     actor.rotation.y = yaw;
     for (const b of billboards) b.rotation.y = yaw;
+    stepFish(dt); stepFlags(t);
     for (const cl of clouds) { cl.position.x += cl.userData.v * dt; if (cl.position.x > 75) cl.position.x = -75; }
     wtex.offset.x = t * 0.004; wtex.offset.y = Math.sin(t * 0.3) * 0.01;
     for (let i = sched.length - 1; i >= 0; i--) if (t >= sched[i].t) { const f = sched[i].fn; sched.splice(i, 1); f(); }

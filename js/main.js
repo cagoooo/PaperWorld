@@ -1,5 +1,6 @@
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
-import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL } from './data.js';
+import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL, FISH, FISH_STORY, XIAN, fishNarration, xianNarration } from './data.js';
+import { fishCanvas } from './paperart.js';
 import { createWorld } from './world.js';
 import { sfx, narrator, passport, renderPassport } from './extras.js';
 
@@ -29,8 +30,29 @@ function showPop(id, extra = '') {
   $('.btn--map', pop).href = gmapSearch(s);
   $('.pop__note', pop).textContent = s.approx ? '📌 此景點為約略位置；說明文字供教學參考，請以現場解說為準。' : '說明文字供教學參考，請以現場解說牌為準。';
   pop.hidden = false; pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
-  pop.dataset.spot = id; pop.dataset.auto = '';
+  pop.dataset.spot = id; pop.dataset.auto = ''; popSay = { id, text: narration(id) };
+  pop.classList.remove('pop--fish'); $('.btn--map', pop).hidden = false; $('.btn--more', pop).hidden = false; $('.pop__fishimg', pop)?.remove();
   setStampBtn(id);
+  $('.btn--say', pop).hidden = !narrator.supported;
+}
+let popSay = null;
+// 點到水裡跳的魚、活魚街的魚旗 → 魚鄉小百科卡
+const fishImg = {};
+const fishSrc = (k) => (fishImg[k] ||= fishCanvas(FISH[k].kind).toDataURL());
+function showFishPop(k) {
+  const f = FISH[k]; if (!f) return;
+  narrator.stop();
+  pop.style.setProperty('--c', '#2f7fa6');
+  $('.pop__kick', pop).textContent = '🐟 魚鄉小百科｜石門水庫的魚';
+  $('.pop__name', pop).textContent = f.name;
+  $('.pop__desc', pop).textContent = `${f.food}，${f.job}${f.fact}`;
+  $('.pop__quest span', pop).textContent = k === 'dt' ? '想一想：如果水庫裡沒有吃藻類的魚，水會變成什麼樣子？' : k === 'cy' ? '想一想：水草太多或太少，對水庫各有什麼影響？' : '想一想：為什麼放流時要放好幾種吃不同東西的魚？';
+  $('.pop__note', pop).textContent = '資料來源：桃園市政府農業局說明（石門水庫魚苗放流活動報導）。';
+  $('.pop__fishimg', pop)?.remove();
+  $('.pop__name', pop).insertAdjacentHTML('beforebegin', `<img class="pop__fishimg" src="${fishSrc(k)}" alt="紙雕${f.name}" width="200" height="100">`);
+  pop.classList.add('pop--fish'); $('.pop__stamp', pop).hidden = true; $('.btn--map', pop).hidden = true; $('.btn--more', pop).hidden = true;
+  pop.hidden = false; pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
+  pop.dataset.spot = ''; pop.dataset.auto = ''; popSay = { id: `fish-${k}`, text: fishNarration(k) };
   $('.btn--say', pop).hidden = !narrator.supported;
 }
 const narration = (id) => { const s = SPOTS[id]; return `${s.name}。${s.desc}${/[。！？]$/.test(s.desc) ? '' : '。'}走讀任務：${s.quest}`; };
@@ -46,7 +68,7 @@ $('.pop__stamp', pop).onclick = (e) => {
   const r = e.currentTarget.getBoundingClientRect(); s.style.left = `${r.left + r.width / 2}px`; s.style.top = `${r.top}px`;
   document.body.append(s); setTimeout(() => s.remove(), 1400);
 };
-$('.btn--say', pop).onclick = (e) => { if (e.currentTarget.classList.contains('is-on')) { narrator.stop(); return; } const id = pop.dataset.spot; if (!id) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(narration(id), id); };
+$('.btn--say', pop).onclick = (e) => { if (e.currentTarget.classList.contains('is-on')) { narrator.stop(); return; } if (!popSay) return; if (!narrator.on) { narrator.on = true; voiceLabel(); } narrator.speak(popSay.text, popSay.id); };
 $('.pop__x', pop).onclick = () => { pop.hidden = true; narrator.stop(); };
 function syncInset() {
   if (!world) return;
@@ -288,6 +310,29 @@ $('#routecards').innerHTML = order.map((id) => {
     </div></article>`;
 }).join('') + '';
 $('#routecards').insertAdjacentHTML('afterend', `<div class="eec paper"><h3>💧 五年級：石門水庫環境教育館四套課程（依班級分組）</h3><div class="eec__grid">${EEC_COURSES.map((c) => `<div><b>${c.name}</b><p>${c.text}</p></div>`).join('')}</div></div>`);
+// ---------- 魚鄉小百科 ----------
+{
+  const fs = $('#fishsec');
+  if (fs) {
+    $('.xian__themes', fs).innerHTML = XIAN.themes.map(([w, name, how]) => `<li><b>${w}</b><span>${name}</span><small>${how}</small></li>`).join('');
+    $('.xian__walks', fs).innerHTML = XIAN.walks.map((t) => `<li>${t}</li>`).join('');
+    $('.fishcards', fs).innerHTML = Object.entries(FISH).map(([k, f]) => `<article class="fishcard paper" style="--c:${f.color}">
+      <img src="${fishSrc(k)}" alt="紙雕${f.name}" width="200" height="100" loading="lazy">
+      <h3>${f.name}</h3><p class="fishcard__food">🍽️ ${f.food}</p><p>${f.job}</p><p class="fishcard__fact">${f.fact}</p>
+      <button class="btn btn--say fishcard__say" type="button" data-say="fish-${k}"><span class="ic" aria-hidden="true">🔊</span><span class="lb">念給我聽</span></button></article>`).join('');
+    $('.fishflow', fs).innerHTML = FISH_STORY.map((s, i) => `<li><span class="fishflow__ic" aria-hidden="true">${s.icon}</span><b>${i + 1}. ${s.t}</b><p>${s.d}</p></li>`).join('');
+    const texts = { xian: xianNarration(), ...Object.fromEntries(Object.keys(FISH).map((k) => [`fish-${k}`, fishNarration(k)])) };
+    fs.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-say]'); if (!b) return;
+      if (b.classList.contains('is-on')) { narrator.stop(); return; }
+      if (!narrator.on) { narrator.on = true; voiceLabel(); }
+      fs.querySelectorAll('[data-say].is-on').forEach((x) => x.classList.remove('is-on'));
+      b.classList.add('is-on'); narrator.speak(texts[b.dataset.say], b.dataset.say);
+    });
+    narrator.onEnd(() => fs.querySelectorAll('[data-say].is-on').forEach((x) => x.classList.remove('is-on')));
+    if (!narrator.supported) fs.querySelectorAll('[data-say]').forEach((b) => (b.hidden = true));
+  }
+}
 $('#routecards').addEventListener('click', (e) => {
   const go = e.target.closest('[data-go]'), mp = e.target.closest('[data-map]');
   if (go) chooseRoute(go.dataset.go, true);
@@ -372,6 +417,7 @@ function selectMapSpot(id, scroll = false) {
       },
       onProgress, onStatus, onFinish,
       onSound: (k) => sfx.play(k),
+      onFish: (k) => showFishPop(k),
       onQuality: (q) => toast(q >= 2 ? '這台裝置跑得比較吃力，已切換成「省電畫質」（關掉陰影）。' : '已自動調低畫質，讓畫面更順。'),
     });
   } catch (err) {

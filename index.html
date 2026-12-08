@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>走讀魚鄉｜石門國小「水與文化」紙雕走讀世界</title>
 <meta name="description" content="把桃園市龍潭區石門國小周邊做成一座立體紙雕世界：跟著剪紙小人走六條年級走讀路線，認識活魚街、客家文化館、石門水庫、三坑老街與清水坑。">
-<meta name="app-version" content="1.6.0">
+<meta name="app-version" content="1.7.0">
 <link rel="canonical" href="https://cagoooo.github.io/PaperWorld/">
 <!-- 社群分享（LINE／Facebook／Threads／X） -->
 <meta property="og:type" content="website">
@@ -14,8 +14,8 @@
 <meta property="og:title" content="走讀魚鄉｜石門國小「水與文化」紙雕走讀世界">
 <meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線與真實地圖一次看懂。">
 <meta property="og:url" content="https://cagoooo.github.io/PaperWorld/">
-<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.6.0">
-<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.6.0">
+<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.7.0">
+<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.7.0">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
 <meta name="twitter:description" content="跟著剪紙小人走六條年級走讀路線：活魚街、客家文化館、石門水庫、三坑老街。">
-<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.6.0">
+<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.7.0">
 <!-- 圖示與 PWA -->
 <meta name="theme-color" content="#c8463a">
 <meta name="apple-mobile-web-app-title" content="走讀魚鄉">
@@ -36,7 +36,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/style.css?v=1.6.0">
+<link rel="stylesheet" href="css/style.css?v=1.7.0">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/three.module.js",
@@ -173,6 +173,33 @@
     </div>
   </section>
 
+  <!-- ============ 魚鄉小百科 ============ -->
+  <section id="fishsec" class="sec sec--water">
+    <div class="wrap">
+      <header class="sec__head">
+        <span class="sec__kick">魚鄉小百科</span>
+        <h2>為什麼叫「走讀魚鄉」？</h2>
+        <p>石門國小就在石門水庫下游、活魚街旁邊。水庫裡的魚、街上的活魚餐廳，和學校的「鱻」特色課程，是一條連在一起的故事。上方紙雕世界的水面上也會有紙魚跳出來，點牠看看！</p>
+      </header>
+      <div class="xian">
+        <div class="xian__word paper" aria-hidden="true"><span>魚</span><span>魚</span><span>魚</span></div>
+        <div class="xian__txt paper">
+          <h3>一個字，三條魚：<b>鱻</b>（ㄒㄧㄢ）</h3>
+          <p>三條魚疊在一起的「鱻」，是「鮮」的異體字，代表新鮮、活潑。學校用它當特色課程的名字：</p>
+          <ol class="xian__themes"></ol>
+          <h4>三條校園周邊走讀路線</h4>
+          <ul class="xian__walks"></ul>
+          <button class="btn btn--say" type="button" data-say="xian"><span class="ic" aria-hidden="true">🔊</span><span class="lb">念給我聽</span></button>
+        </div>
+      </div>
+      <h3 class="fish__h">石門水庫放流的三種魚</h3>
+      <div class="fishcards"></div>
+      <h3 class="fish__h">從水庫到活魚街</h3>
+      <ol class="fishflow"></ol>
+      <p class="mapnote">📌 魚類資料出自桃園市政府農業局在石門水庫魚苗放流活動中的說明（2023、2026 年新聞報導）；「鱻」系列主題出自本校「水與文化」走讀課程計畫。</p>
+    </div>
+  </section>
+
   <!-- ============ 地圖 ============ -->
   <section id="map-sec" class="sec sec--kraft">
     <div class="wrap">
@@ -293,6 +320,7 @@
     <nav class="footer-links" aria-label="快速連結">
       <a class="footer-link" href="#hero">✂️ 紙雕世界</a>
       <a class="footer-link" href="#courses">🚶 六條路線</a>
+      <a class="footer-link" href="#fishsec">🐟 魚鄉小百科</a>
       <a class="footer-link" href="#map-sec">🗺️ 走讀地圖</a>
       <a class="footer-link" href="#idea">💡 課程理念</a>
     </nav>
@@ -301,12 +329,12 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
-    <p class="version-tag">v1.6.0</p>
+    <p class="version-tag">v1.7.0</p>
   </div>
 </footer>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="js/main.js?v=1.6.0"></script>
-<script src="js/sw-register.js?v=1.6.0" defer></script>
+<script type="module" src="js/main.js?v=1.7.0"></script>
+<script src="js/sw-register.js?v=1.7.0" defer></script>
 </body>
 </html>
