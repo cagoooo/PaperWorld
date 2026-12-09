@@ -374,6 +374,28 @@ export function busCanvas() {
   sh(c, false); txt(c, '石門國小 走讀專車', 210, 152, 18, '#fff');
   return sticker(c0, 3);
 }
+// 水上載具（紙雕風）：0 紅小船 1 竹筏 2 SUP 立槳板 3 香蕉船 4 橡皮艇；載具畫在畫布下半部，小人站／坐在上面
+export function vesselCanvas(kind = 0) {
+  if (kind === 0) return boatCanvas();
+  const W = 520, H = 200, c0 = cv(W, H), c = c0.getContext('2d'); sh(c);
+  if (kind === 1) { // 竹筏：一排竹子綁在一起
+    for (let i = 0; i < 6; i++) { const x = 40 + i * 74; rect(c, x, 150, 66, 40, i % 2 ? '#c9b25a' : '#b89e48', 18); rect(c, x + 6, 156, 54, 8, 'rgba(255,255,255,.35)', 4); }
+    rect(c, 30, 160, 460, 10, '#8a5a2b', 4); rect(c, 30, 182, 460, 10, '#8a5a2b', 4);
+  } else if (kind === 2) { // SUP
+    poly(c, [[30, 176], [60, 156], [470, 156], [498, 176], [470, 192], [60, 192]], '#37b6c9');
+    rect(c, 150, 158, 220, 12, '#fff3dc', 6); rect(c, 60, 176, 400, 6, '#1f8ea0', 3);
+    line(c, 410, 30, 330, 176, '#8a5a2b', 7); poly(c, [[415, 20], [452, 28], [434, 64], [398, 54]], '#e8833f');
+  } else if (kind === 3) { // 香蕉船
+    c.beginPath(); c.moveTo(20, 160); c.quadraticCurveTo(260, 230, 500, 150); c.quadraticCurveTo(260, 168, 20, 160); c.closePath(); c.fillStyle = '#ffd23f'; c.fill();
+    c.beginPath(); c.moveTo(20, 160); c.quadraticCurveTo(260, 168, 500, 150); c.quadraticCurveTo(260, 140, 20, 160); c.fillStyle = '#f0b72a'; c.fill();
+    rect(c, 18, 150, 30, 22, '#6b4a1f', 8); rect(c, 478, 140, 28, 22, '#6b4a1f', 8);
+  } else { // 橡皮艇
+    c.beginPath(); c.ellipse(260, 168, 240, 30, 0, 0, Math.PI * 2); c.fillStyle = '#f2994a'; c.fill();
+    c.beginPath(); c.ellipse(260, 158, 232, 20, 0, 0, Math.PI * 2); c.fillStyle = '#ffb870'; c.fill();
+    c.beginPath(); c.ellipse(260, 160, 190, 12, 0, 0, Math.PI * 2); c.fillStyle = '#6fa8c9'; c.fill();
+  }
+  return sticker(c0, 3);
+}
 // 小紙船：過河、過湖的路段，黃帽小同學改搭小船（紙雕風，船身遮住腿）
 export function boatCanvas() {
   const W = 520, H = 200, c0 = cv(W, H), c = c0.getContext('2d'); sh(c);

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SPOTS, ROUTES, FACES } from './data.js';
-import { spotCard, walkerCanvas, busCanvas, boatCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture, fishCanvas } from './paperart.js';
+import { spotCard, walkerCanvas, busCanvas, vesselCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture, fishCanvas } from './paperart.js';
 import { FlapSpring, createLens } from './paperfx.js';
 
 const LAT0 = 24.828, LNG0 = 121.245, KX = 2527, KZ = 2764; // 1 單位 ≈ 40 公尺
@@ -425,10 +425,12 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   const walker = standee(walkerCanvas(0), 2.1);
   walker.mesh.material.map = walkTex[0];
   const bus = standee(busCanvas(), 2.2);
-  const boat = standee(boatCanvas(), 1.5); boat.holder.position.z = 0.35; boat.holder.visible = false;   // 過水面時小人坐的紙船，擋在小人前面蓋住腿
+  // 過水面時小人搭的載具：紅小船、竹筏、SUP、香蕉船、橡皮艇（wy＝小人高度，by＝載具高度）
+  const VESSELS = [[0, 0.78, 0.67], [1, 1.2, 0.67], [2, 1.2, 0.67], [3, 1.12, 0.67], [4, 1.0, 0.67]].map(([k, wy, by]) => { const v = standee(vesselCanvas(k), 1.5); v.holder.position.z = k === 0 || k === 4 ? 0.35 : 0.05; v.holder.visible = false; v.wy = wy; v.by = by; return v; });
+  let boat = VESSELS[0], wetSegs = [];
   const wShadow = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24), new THREE.MeshBasicMaterial({ color: '#3a2a1a', transparent: true, opacity: 0.22, depthWrite: false }));
   wShadow.rotation.x = -Math.PI / 2;
-  const actor = new THREE.Group(); actor.add(walker.holder, bus.holder, boat.holder, wShadow); actor.visible = false; scene.add(actor);
+  const actor = new THREE.Group(); actor.add(walker.holder, bus.holder, ...VESSELS.map((v) => v.holder), wShadow); actor.visible = false; scene.add(actor);
 
   let route = null, curve = null, total = 0, sPos = 0, stopS = [], stopIdx = -1, playing = false, pauseT = 0, follow = false, busEnd = 0;
   let visit = null, lastUser = -99, finished = false, held = false, onBoat = false;
@@ -458,6 +460,10 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     const lens = curve.getLengths(), N = lens.length - 1;
     stopS = way.slice(1).map((w) => { let best = 0, bd = 1e9; for (let i = 0; i <= N; i += 2) { const p = curve.getPointAt(Math.min(1, lens[i] / total)); const d = p.distanceTo(w); if (d < bd) { bd = d; best = lens[i]; } } return best; });
     busEnd = r.bus ? stopS[0] : 0;
+    // 找出會經過水面的路段（前後各多留一小段、相近的合併），每段搭不同的水上載具
+    wetSegs = []; { const isW = (x) => { const q = curve.getPointAt(Math.min(1, x / total)); return rawHeight(q.x, q.z) < WATER_Y + 0.35; };
+      let st = null; for (let x = Math.max(busEnd, 0); x <= total; x += 0.3) { const w = isW(x); if (w && st === null) st = x; if (!w && st !== null) { if (wetSegs.length && st - wetSegs.at(-1)[1] < 3) wetSegs.at(-1)[1] = x; else wetSegs.push([st, x]); st = null; } }
+      if (st !== null) wetSegs.push([st, total]); wetSegs = wetSegs.filter((g) => g[1] - g[0] > 1.2).map((g, i) => [g[0] - 1, g[1] + 1, (i * 2 + (route && route.id.length)) % VESSELS.length]); }
     // 路線上的小紙魚：一隻隻朝前進方向游，跟著小魚走就對了（走讀魚鄉）
     const m1 = new THREE.MeshLambertMaterial({ color: r.color }), m2 = new THREE.MeshLambertMaterial({ color: '#fffaf0' });
     for (let s = 0.4; s < total; s += 0.75) {
@@ -503,10 +509,9 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     const y = Math.max(heightAt(p.x, p.z), WATER_Y);
     actor.position.set(p.x, y, p.z);
     const isBus = s < busEnd - 0.5;
-    // 前後各看一小段：這一點和前後任一點在水面上，就改搭船（避免在岸邊一閃一閃）
-    const wet = (u) => { const q = curve.getPointAt(Math.min(1, Math.max(0, u))); return heightAt(q.x, q.z) < WATER_Y; };
-    onBoat = !isBus && wet(s / total) && (wet((s - 0.8) / total) || wet((s + 0.8) / total));
-    walker.holder.visible = !isBus; bus.holder.visible = isBus; boat.holder.visible = onBoat;
+    const seg = isBus ? null : wetSegs.find((g) => s >= g[0] && s <= g[1]);
+    onBoat = !!seg; boat = seg ? VESSELS[seg[2]] : boat;
+    walker.holder.visible = !isBus; bus.holder.visible = isBus; VESSELS.forEach((v) => { v.holder.visible = onBoat && v === boat; });
     wShadow.scale.setScalar(isBus ? 1.8 : 1); wShadow.position.y = 0.1;
   }
 
@@ -730,7 +735,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
           onStatus({ route, next: route.stops[ni], idx: ni, steps: Math.round(left * 40 / 0.6), meters: Math.round(left * 40), bus: sPos < busEnd - 0.5, at: visit ? visit.id : null, playing });
         } else onStatus({ route, at: visit ? visit.id : null, last: true, playing });
       }
-      if (onBoat) { walker.mesh.material.map = walkTex[0]; walker.mesh.position.y = 0.78 + (calm ? 0 : Math.sin(t * 2.2) * 0.05); boat.mesh.position.y = 0.67 + (calm ? 0 : Math.sin(t * 2.2) * 0.05); }
+      if (onBoat) { walker.mesh.material.map = walkTex[0]; const bob = calm ? 0 : Math.sin(t * 2.2) * 0.05; walker.mesh.position.y = boat.wy + bob; boat.mesh.position.y = boat.by + bob; }
       else if (playing && pauseT <= 0) { frameT += dt; if (frameT > 0.22) { frameT = 0; frame ^= 1; walker.mesh.material.map = walkTex[frame]; } walker.mesh.position.y = 1.05 + (calm ? 0 : Math.abs(Math.sin(t * 9)) * 0.12); }
       else walker.mesh.position.y = 1.05;
       sky(Math.min(1, sPos / Math.max(total, 1)));
@@ -798,7 +803,7 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     }
     actor.rotation.y = yaw;
     // 鏡頭從高處往下看時，小人、小船、巴士也像立牌一樣往後仰、並放大一點，才不會被壓成一小片
-    for (const o of [walker, bus, boat]) o.pivot.rotation.x = -lean;
+    for (const o of [walker, bus, ...VESSELS]) o.pivot.rotation.x = -lean;
     actor.scale.setScalar(Math.min(1.8, Math.max(1, camera.position.distanceTo(actor.position) / 26)));
     for (const b of billboards) b.rotation.y = yaw;
     stepFish(dt); stepFlags(t);
