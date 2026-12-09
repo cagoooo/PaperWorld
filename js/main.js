@@ -464,6 +464,8 @@ const guide = initGuide({
   chooseRoute: (id) => { music.kick(); chooseRoute(id); },
   openQuiz: (b) => quiz.open(b),
   focusSpot: goSpot,
+  // 教學進行中先讓小人停下來，教完再繼續走（不然說明卡會跳出來蓋住教學）
+  onCoach: (on) => { if (!world?.route) return; if (on) { world.pause(); setPlayLabel(false); } else setPlayLabel(world.toggle()); },
   getState: () => {
     const sb = $('.pop__stamp', pop);
     return { choosing: !chooser.hidden, quizOpen: document.body.classList.contains('quiz-open') || !ppEl.hidden, route: world?.route?.id || '', free: !!document.body.dataset.free,

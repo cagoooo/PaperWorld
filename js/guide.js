@@ -15,7 +15,7 @@ export const myGrade = () => +get('pw-grade') || 0;
 // 某一關還差哪幾站的章
 export const missingStamps = (g) => (g.unlock || []).filter((id) => !passport.has(id));
 
-export function initGuide({ chooseRoute, openQuiz, getState, focusSpot }) {
+export function initGuide({ chooseRoute, openQuiz, getState, focusSpot, onCoach }) {
   // ---------- ① 我是幾年級 ----------
   const head = $('.chooser__head');
   const ask = document.createElement('div');
@@ -99,14 +99,22 @@ export function initGuide({ chooseRoute, openQuiz, getState, focusSpot }) {
   let coachI = -1;
   const tip = document.createElement('div');
   tip.className = 'coach paper'; tip.hidden = true; tip.setAttribute('role', 'dialog'); tip.setAttribute('aria-live', 'polite');
-  document.body.append(tip);
+  // 聚光燈：獨立的一層，挖一個洞照亮要介紹的東西，其他地方變暗（不改動原本元件的位置與圖層）
+  const spot = document.createElement('div');
+  spot.className = 'coach-spot'; spot.hidden = true; spot.setAttribute('aria-hidden', 'true');
+  const shield = document.createElement('div');   // 教學進行中擋住背景點擊，避免誤觸
+  shield.className = 'coach-shield'; shield.hidden = true;
+  document.body.append(shield, spot, tip);
   function coach(i) {
     coachI = i;
-    document.querySelectorAll('.is-coached').forEach((x) => x.classList.remove('is-coached'));
-    if (i >= STEPS.length) { tip.hidden = true; set('pw-coach', '1'); return; }
+    if (i >= STEPS.length) { tip.hidden = spot.hidden = shield.hidden = true; document.body.classList.remove('coaching'); set('pw-coach', '1'); onCoach?.(false); return; }
     const s = STEPS[i], target = $(s.el);
     if (!target || target.hidden || !target.getBoundingClientRect().width) return coach(i + 1);
-    target.classList.add('is-coached');
+    if (!document.body.classList.contains('coaching')) { document.body.classList.add('coaching'); onCoach?.(true); }
+    const tr = target.getBoundingClientRect(), pad = s.el === '#stage' ? -10 : 6;
+    Object.assign(spot.style, { left: `${tr.left - pad}px`, top: `${tr.top - pad}px`, width: `${tr.width + pad * 2}px`, height: `${tr.height + pad * 2}px` });
+    spot.classList.toggle('is-big', s.el === '#stage');
+    spot.hidden = shield.hidden = false;
     tip.innerHTML = `<b>${s.t}</b><p>${s.d}</p><div class="coach__acts"><button class="qz-mini" data-c="skip" type="button">略過</button><button class="btn btn--go" data-c="next" type="button">${i + 1 < STEPS.length ? '下一步 ➜' : '知道了！'}</button></div><small>${i + 1} / ${STEPS.length}</small>`;
     tip.hidden = false;
     const r = target.getBoundingClientRect(), tw = Math.min(320, innerWidth - 24);
@@ -119,7 +127,8 @@ export function initGuide({ chooseRoute, openQuiz, getState, focusSpot }) {
   }
   tip.addEventListener('click', (e) => { const c = e.target.closest('[data-c]')?.dataset.c; if (c === 'skip') coach(99); if (c === 'next') coach(coachI + 1); });
   addEventListener('resize', () => { if (!tip.hidden) coach(coachI); });
-  const maybeCoach = () => { if (get('pw-coach') || coachI >= 0 || getState().choosing) return; update(); setTimeout(() => coach(0), 700); };
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && !tip.hidden) { e.stopImmediatePropagation(); coach(99); } }, true);
+  const maybeCoach = () => { if (get('pw-coach') || coachI >= 0 || getState().choosing) return; coachI = 0; onCoach?.(true); update(); setTimeout(() => coach(0), 700); };
 
   // ---------- ④ 卡住太久的小提醒 ----------
   let idle = 0;
