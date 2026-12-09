@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>走讀魚鄉｜石門國小「水與文化」紙雕走讀世界</title>
 <meta name="description" content="把桃園市龍潭區石門國小周邊做成一座立體紙雕世界：跟著剪紙小人走六條年級走讀路線，認識活魚街、客家文化館、石門水庫、三坑老街與清水坑。">
-<meta name="app-version" content="1.7.0">
+<meta name="app-version" content="1.8.0">
 <link rel="canonical" href="https://cagoooo.github.io/PaperWorld/">
 <!-- 社群分享（LINE／Facebook／Threads／X） -->
 <meta property="og:type" content="website">
@@ -14,8 +14,8 @@
 <meta property="og:title" content="走讀魚鄉｜石門國小「水與文化」紙雕走讀世界">
 <meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線與真實地圖一次看懂。">
 <meta property="og:url" content="https://cagoooo.github.io/PaperWorld/">
-<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.7.0">
-<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.7.0">
+<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.8.0">
+<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.8.0">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
 <meta name="twitter:description" content="跟著剪紙小人走六條年級走讀路線：活魚街、客家文化館、石門水庫、三坑老街。">
-<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.7.0">
+<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.8.0">
 <!-- 圖示與 PWA -->
 <meta name="theme-color" content="#c8463a">
 <meta name="apple-mobile-web-app-title" content="走讀魚鄉">
@@ -36,7 +36,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/style.css?v=1.7.0">
+<link rel="stylesheet" href="css/style.css?v=1.8.0">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/three.module.js",
@@ -66,6 +66,7 @@
 
   <div class="tools">
     <button class="tool paper" id="menuBtn" aria-label="打開路線選單"><span class="ic">☰</span><span class="tx">選單</span></button>
+    <button class="tool paper" id="quizBtn" aria-label="打開閱讀闖關"><span class="ic">🎯</span><span class="tx">闖關</span></button>
     <button class="tool paper" id="passBtn" aria-label="打開集章護照"><span class="ic">📒</span><span class="tx">護照</span><em class="tool__n" hidden></em></button>
     <button class="tool paper" id="voiceBtn" aria-pressed="true" aria-label="語音導覽開關"><span class="ic">🗣️</span><span class="tx">導覽開</span></button>
     <button class="tool paper" id="musicBtn" aria-pressed="true" aria-label="背景音樂與音效開關"><span class="ic">♪</span><span class="tx">音樂開</span></button>
@@ -170,6 +171,27 @@
       </header>
       <div class="faces" id="faces"></div>
       <div class="routecards" id="routecards"></div>
+    </div>
+  </section>
+
+  <!-- ============ 閱讀闖關 ============ -->
+  <section id="quizsec" class="sec sec--kraft">
+    <div class="wrap">
+      <header class="sec__head">
+        <span class="sec__kick">閱讀闖關</span>
+        <h2>讀懂家鄉，挑戰「活魚社區走讀小達人」</h2>
+        <p>除了在紙雕世界集章，也來挑戰閱讀理解題組！先讀站點短文再作答；答錯時不會直接告訴你答案，而是帶你回到文章、到紙雕世界找證據。完成三關就能領取石門國小專屬證書。</p>
+      </header>
+      <div class="qzcards">
+        <button class="qzcard paper" type="button" data-band="low" style="--c:#e0812f"><span class="qzcard__ic">🐣</span><b>低年段</b><small>一、二年級｜學校、活魚街、客家文化館、社區散步</small><em>3 關・9 題 ➜</em></button>
+        <button class="qzcard paper" type="button" data-band="mid" style="--c:#2f8fb5"><span class="qzcard__ic">🐟</span><b>中年段</b><small>三、四年級｜石門大壩、楓香步道、三坑老街</small><em>3 關・10 題 ➜</em></button>
+        <button class="qzcard paper" type="button" data-band="high" style="--c:#6a8f3a"><span class="qzcard__ic">🐉</span><b>高年段</b><small>五、六年級｜水的旅程、水庫的魚、清水坑紀行</small><em>3 關・12 題 ➜</em></button>
+      </div>
+      <ul class="qzhow">
+        <li><b>📖 先讀再答</b>每一關先讀 2～4 篇站點短文，題目答案都能在文章裡找到證據。</li>
+        <li><b>🔍 引導不給答案</b>答錯會提示「去哪一站、找哪幾個字」，第二次再用螢光筆畫出線索句。</li>
+        <li><b>📊 記錄學習過程</b>老師後台看得到每一題試了幾次、讀了多久、回去找證據幾次，不只看最後有沒有過關。</li>
+      </ul>
     </div>
   </section>
 
@@ -320,6 +342,7 @@
     <nav class="footer-links" aria-label="快速連結">
       <a class="footer-link" href="#hero">✂️ 紙雕世界</a>
       <a class="footer-link" href="#courses">🚶 六條路線</a>
+      <a class="footer-link" href="#quizsec">🎯 閱讀闖關</a>
       <a class="footer-link" href="#fishsec">🐟 魚鄉小百科</a>
       <a class="footer-link" href="#map-sec">🗺️ 走讀地圖</a>
       <a class="footer-link" href="#idea">💡 課程理念</a>
@@ -329,12 +352,12 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
-    <p class="version-tag">v1.7.0</p>
+    <p class="version-tag">v1.8.0</p>
   </div>
 </footer>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="js/main.js?v=1.7.0"></script>
-<script src="js/sw-register.js?v=1.7.0" defer></script>
+<script type="module" src="js/main.js?v=1.8.0"></script>
+<script src="js/sw-register.js?v=1.8.0" defer></script>
 </body>
 </html>

@@ -5,3 +5,6 @@
 node_modules/
 scripts/tts/takes/
 scripts/tts/__pycache__/
+
+# GAS 專案 ID 不進 repo
+gas/.clasp.json

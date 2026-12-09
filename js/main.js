@@ -1,6 +1,7 @@
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL, FISH, FISH_STORY, XIAN, fishNarration, xianNarration } from './data.js';
 import { fishCanvas } from './paperart.js';
+import { initQuiz } from './quiz.js';
 import { createWorld } from './world.js';
 import { sfx, narrator, passport, renderPassport } from './extras.js';
 
@@ -435,3 +436,16 @@ function toast(msg) {
   const t = document.createElement('div'); t.className = 'mini-toast paper'; t.textContent = msg; t.setAttribute('role', 'status');
   document.body.append(t); setTimeout(() => t.classList.add('out'), 4200); setTimeout(() => t.remove(), 4800);
 }
+
+// ---------- 閱讀闖關 ----------
+const quiz = initQuiz({
+  sfx,
+  onVisitSpot(id) {
+    document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
+    closeChooser();
+    world?.focusSpot(id);
+    setTimeout(() => showPop(id, '🎯 闖關找證據：讀完說明卡，再按右下「回到闖關題目」'), 400);
+  },
+});
+$('#quizBtn').onclick = () => quiz.open();
+document.querySelectorAll('[data-band]').forEach((b) => (b.onclick = () => quiz.open(b.dataset.band)));
