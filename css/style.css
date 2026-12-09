@@ -666,12 +666,13 @@ body.coaching .pop{display:none}
 /* ===== 注音模式（注音芫荽，OFL） ===== */
 @font-face{font-family:'PW Bpmf';src:url('../fonts/bpmf-iansui-sub.woff2') format('woff2');font-display:swap}
 .zy,.zy *{font-family:'PW Bpmf',var(--sans)!important;font-weight:400!important;font-synthesis:none}
-.zy{letter-spacing:.02em}
-.pop__desc.zy,.pop__quest .zy{font-size:1.32em;line-height:1.95}
-.pop__name.zy{font-size:1.5em}
-.pop__kick.zy{font-size:1.1em}
+.zy{letter-spacing:0}
+/* 注音字型的注音在字的右側、不在上方，行距不必為注音預留高度（1.10.2 由 1.95 收緊） */
+.pop__desc.zy,.pop__quest .zy{font-size:1.32em;line-height:1.5}
+.pop__name.zy{font-size:1.5em;line-height:1.3}
+.pop__kick.zy{font-size:1em;line-height:1.4}
 .quiz__body.zy{font-size:1.3em}
-.quiz__body.zy :is(p,li,label,.qz-q,.qz-opt){line-height:1.95}
+.quiz__body.zy :is(p,li,label,.qz-q,.qz-opt){line-height:1.55}
 .zybtn{border:2px solid var(--line);background:#fff;border-radius:999px;padding:4px 12px;font:900 var(--fs-sm) var(--sans);cursor:pointer;min-height:34px;color:var(--ink)}
 .zybtn.is-on{background:#2f7fa6;border-color:#2f7fa6;color:#fff}
 .pop__zy{position:absolute;top:14px;right:58px}
