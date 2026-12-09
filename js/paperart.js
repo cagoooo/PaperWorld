@@ -374,6 +374,15 @@ export function busCanvas() {
   sh(c, false); txt(c, '石門國小 走讀專車', 210, 152, 18, '#fff');
   return sticker(c0, 3);
 }
+// 小紙船：過河、過湖的路段，黃帽小同學改搭小船（紙雕風，船身遮住腿）
+export function boatCanvas() {
+  const W = 520, H = 200, c0 = cv(W, H), c = c0.getContext('2d'); sh(c);
+  poly(c, [[24, 60], [496, 60], [430, 172], [92, 172]], '#c8463a');
+  poly(c, [[44, 96], [476, 96], [458, 122], [62, 122]], '#fff3dc');
+  rect(c, 12, 44, 496, 26, '#8a3a2a', 10);
+  sh(c, false); circ(c, 260, 109, 9, '#c8463a'); circ(c, 190, 109, 6, '#e8833f'); circ(c, 330, 109, 6, '#e8833f');
+  return sticker(c0, 3);
+}
 export function treeCanvas(kind = 0) {
   const c0 = cv(200, 260), c = c0.getContext('2d'); sh(c, true, 0.8); c.translate(100, 250);
   const greens = ['#5f9a55', '#4f8a5b', '#6aa35e', '#3f7a4f'];

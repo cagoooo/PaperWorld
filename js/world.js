@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { SPOTS, ROUTES, FACES } from './data.js';
-import { spotCard, walkerCanvas, busCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture, fishCanvas } from './paperart.js';
+import { spotCard, walkerCanvas, busCanvas, boatCanvas, treeCanvas, cloudCanvas, paperTexture, houseFaces, labelCanvas, waterTexture, fishCanvas } from './paperart.js';
 import { FlapSpring, createLens } from './paperfx.js';
 
 const LAT0 = 24.828, LNG0 = 121.245, KX = 2527, KZ = 2764; // 1 單位 ≈ 40 公尺
@@ -425,12 +425,13 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
   const walker = standee(walkerCanvas(0), 2.1);
   walker.mesh.material.map = walkTex[0];
   const bus = standee(busCanvas(), 2.2);
+  const boat = standee(boatCanvas(), 1.5); boat.holder.position.z = 0.35; boat.holder.visible = false;   // 過水面時小人坐的紙船，擋在小人前面蓋住腿
   const wShadow = new THREE.Mesh(new THREE.CircleGeometry(0.7, 24), new THREE.MeshBasicMaterial({ color: '#3a2a1a', transparent: true, opacity: 0.22, depthWrite: false }));
   wShadow.rotation.x = -Math.PI / 2;
-  const actor = new THREE.Group(); actor.add(walker.holder, bus.holder, wShadow); actor.visible = false; scene.add(actor);
+  const actor = new THREE.Group(); actor.add(walker.holder, bus.holder, boat.holder, wShadow); actor.visible = false; scene.add(actor);
 
   let route = null, curve = null, total = 0, sPos = 0, stopS = [], stopIdx = -1, playing = false, pauseT = 0, follow = false, busEnd = 0;
-  let visit = null, lastUser = -99, finished = false, held = false;
+  let visit = null, lastUser = -99, finished = false, held = false, onBoat = false;
   const VISIT_T = innerWidth < 900 ? 6.8 : 6.2;
   const schoolP = P.school;
   controls.addEventListener('start', () => { lastUser = clock.elapsedTime; });
@@ -502,7 +503,10 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     const y = Math.max(heightAt(p.x, p.z), WATER_Y);
     actor.position.set(p.x, y, p.z);
     const isBus = s < busEnd - 0.5;
-    walker.holder.visible = !isBus; bus.holder.visible = isBus;
+    // 前後各看一小段：這一點和前後任一點在水面上，就改搭船（避免在岸邊一閃一閃）
+    const wet = (u) => { const q = curve.getPointAt(Math.min(1, Math.max(0, u))); return heightAt(q.x, q.z) < WATER_Y; };
+    onBoat = !isBus && wet(s / total) && (wet((s - 0.8) / total) || wet((s + 0.8) / total));
+    walker.holder.visible = !isBus; bus.holder.visible = isBus; boat.holder.visible = onBoat;
     wShadow.scale.setScalar(isBus ? 1.8 : 1); wShadow.position.y = 0.1;
   }
 
@@ -726,7 +730,8 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
           onStatus({ route, next: route.stops[ni], idx: ni, steps: Math.round(left * 40 / 0.6), meters: Math.round(left * 40), bus: sPos < busEnd - 0.5, at: visit ? visit.id : null, playing });
         } else onStatus({ route, at: visit ? visit.id : null, last: true, playing });
       }
-      if (playing && pauseT <= 0) { frameT += dt; if (frameT > 0.22) { frameT = 0; frame ^= 1; walker.mesh.material.map = walkTex[frame]; } walker.mesh.position.y = 1.05 + (calm ? 0 : Math.abs(Math.sin(t * 9)) * 0.12); }
+      if (onBoat) { walker.mesh.material.map = walkTex[0]; walker.mesh.position.y = 0.78 + (calm ? 0 : Math.sin(t * 2.2) * 0.05); boat.mesh.position.y = 0.67 + (calm ? 0 : Math.sin(t * 2.2) * 0.05); }
+      else if (playing && pauseT <= 0) { frameT += dt; if (frameT > 0.22) { frameT = 0; frame ^= 1; walker.mesh.material.map = walkTex[frame]; } walker.mesh.position.y = 1.05 + (calm ? 0 : Math.abs(Math.sin(t * 9)) * 0.12); }
       else walker.mesh.position.y = 1.05;
       sky(Math.min(1, sPos / Math.max(total, 1)));
     }
