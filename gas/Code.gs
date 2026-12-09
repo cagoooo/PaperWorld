@@ -85,7 +85,8 @@ function doPost(e) {
       var hit = ps ? findStudent_(ps, d) : 0;
       return out_({ ok: true, data: hit ? JSON.parse(ps.getRange(hit, 8).getValue() || '{}') : null });
     }
-    var lock = LockService.getScriptLock(); lock.waitLock(10000);
+    // 全班同時送出時要排隊寫入；等不到就回 busy，前端會稍後重送（不能假裝成功）
+    var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) return out_({ ok: false, error: 'busy' });
     try {
       var ss = SpreadsheetApp.getActiveSpreadsheet();
       if (needSetup_(ss) || !ss.getSheetByName(test + '學生心得')) setup();
@@ -150,3 +151,44 @@ function mask_(n) {
   return s[0] + new Array(s.length - 1).join('O') + s[s.length - 1];
 }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+// 學生進度裡有、但因為同時送出而沒寫進「題組紀錄／完成名單」的過關紀錄，從進度資料補登（作答序號標「補登」）
+var GROUP_INFO = { L1: [3, '我們的學校和活魚街'], L2: [3, '十一份和客家文化館'], L3: [3, '社區散步去'], M1: [3, '石門大壩與電廠'], M2: [3, '楓香步道和槭林公園'], M3: [4, '三坑老街的生活智慧'], H1: [4, '水從哪裡來到哪裡去'], H2: [4, '石門水庫裡的魚'], H3: [4, '綠光清水坑紀行'] };
+function backfillFromProgress_(dry) {
+  var lock = LockService.getScriptLock(); if (!lock.tryLock(30000)) return { ok: false, error: 'busy' };
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet(), BAND = { low: '低年段', mid: '中年段', high: '高年段' };
+    var prog = ss.getSheetByName('學生進度'), grp = ss.getSheetByName('題組紀錄'), fin = ss.getSheetByName('完成名單');
+    var nm = function (x) { return String(x).replace(/^'/, '').trim(); };
+    var key = function (r) { return [r[2], r[3], r[4], nm(r[5]), r[6]].join('|'); };
+    var gHave = {}, fHave = {};
+    if (grp.getLastRow() > 1) grp.getRange(2, 1, grp.getLastRow() - 1, 8).getValues().forEach(function (r) { gHave[key(r) + '|' + r[7]] = 1; });
+    if (fin.getLastRow() > 1) fin.getRange(2, 1, fin.getLastRow() - 1, 7).getValues().forEach(function (r) { fHave[key(r)] = 1; });
+    var gAdd = [], fAdd = [];
+    if (prog.getLastRow() > 1) prog.getRange(2, 1, prog.getLastRow() - 1, 8).getValues().forEach(function (r) {
+      var pd; try { pd = JSON.parse(r[7] || '{}'); } catch (err) { return; }
+      var stamps = Object.keys(pd.stamps || {}).length;
+      Object.keys(pd.done || {}).forEach(function (b) {
+        var d = pd.done[b] || {}, band = BAND[b]; if (!band) return;
+        var who = [r[6], '補登', r[0], r[1], r[2], r[3], band], k = key(who);
+        var att = 0, hin = 0;
+        Object.keys(d).forEach(function (g) {
+          if (!/^[LMH]\d$/.test(g)) return;
+          var x = d[g] || {}; att += num_(x.attempts); hin += num_(x.hints);
+          if (gHave[k + '|' + g]) return;
+          var info = GROUP_INFO[g] || [0, ''];
+          gAdd.push(who.concat([g, info[1], info[0], num_(x.readSec), num_(x.totalSec), num_(x.firstTry), num_(x.attempts), num_(x.hints), num_(x.lookbacks), num_(x.visits), num_(x.quick), num_(x.leaves), stamps]));
+        });
+        var f = d.finished;
+        if (f && !fHave[k]) {
+          var rate = f.qn ? Math.round(num_(f.firstTry) / num_(f.qn) * 100) + '%' : '';
+          fAdd.push([f.date ? new Date(f.date) : r[6]].concat(who.slice(1)).concat([clean_(f.certNo, 20), num_(f.totalSec), num_(f.readSec), num_(f.firstTry), num_(f.qn), rate, num_(f.lookbacks), att, hin, stamps]));
+        }
+      });
+    });
+    if (dry) return { ok: true, dry: true, groups: gAdd.length, finishes: fAdd.length, sample: gAdd.map(function (x) { return x[4] + x[6] + x[7]; }).concat(fAdd.map(function (x) { return x[4] + x[6] + '證書'; })) };
+    if (gAdd.length) grp.getRange(grp.getLastRow() + 1, 1, gAdd.length, gAdd[0].length).setValues(gAdd);
+    if (fAdd.length) fin.getRange(fin.getLastRow() + 1, 1, fAdd.length, fAdd[0].length).setValues(fAdd);
+    return { ok: true, groups: gAdd.length, finishes: fAdd.length };
+  } finally { lock.releaseLock(); }
+}

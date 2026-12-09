@@ -37,14 +37,21 @@ document.addEventListener('visibilitychange', () => {
 let queue = load(QUEUE, []), flushing = false;
 async function flush() {
   if (flushing || !GAS_URL || !navigator.onLine) return;
-  flushing = true;
+  flushing = true; let fails = 0;
   while (queue.length) {
+    // 一定要等後台回「寫好了」才從佇列拿掉；全班同時送出時後台可能忙不過來，就稍等再送一次
+    let ok = false;
     try {
-      await fetch(GAS_URL, { method: 'POST', mode: 'no-cors', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(queue[0]) });
-      queue.shift(); save(QUEUE, queue);
-    } catch { break; }
+      const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(queue[0]) });
+      const j = await r.json().catch(() => null);
+      ok = !!j?.ok || j?.error === 'type';   // 格式不對的紀錄重送也沒用，直接略過
+    } catch { /* 網路斷了或後台太忙 */ }
+    if (ok) { queue.shift(); save(QUEUE, queue); fails = 0; continue; }
+    if (++fails >= 6 || !navigator.onLine) break;
+    await new Promise((res) => setTimeout(res, 1500 * fails + Math.random() * 2500));
   }
   flushing = false;
+  if (queue.length && navigator.onLine) setTimeout(flush, 20000);
 }
 addEventListener('online', flush);
 
