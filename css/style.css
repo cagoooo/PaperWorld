@@ -730,3 +730,6 @@ body.coaching .pop{display:none}
   .dock__head{display:none}
   .pop{max-height:calc(100svh - 64px)}
 }
+/* 1.10.9 闖關關卡卡片：按鈕與長文字不再撐破卡片（注音模式字變寬時特別明顯） */
+.qz-groups{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.qz-g{min-width:0}.qz-g .btn,.qz-g .qz-mini{white-space:normal;max-width:100%;text-align:left;line-height:1.5;height:auto}.qz-g .qz-tags,.qz-g>*{max-width:100%;overflow-wrap:anywhere}
+@media (max-width:760px){.qz-groups{grid-template-columns:minmax(0,1fr)}}
