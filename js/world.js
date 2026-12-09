@@ -183,8 +183,10 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
     const big = id === 'school' ? 7.0 : ['dam', 'hakka', 'sankeng'].includes(id) ? 5.8 : 5.0;
     const st = cardStandee(big);
     // 地面是一階一階的：立牌放在它寬度範圍內「最高的那一階」上，旁邊較高的台階才不會把紙片切掉
-    let gy = heightAt(P[id].x, P[id].z); const hw = big * CARD_ASPECT * 0.5;
-    for (let a = 0; a < 6.28; a += 0.785) for (const rr of [0.5, 1]) gy = Math.max(gy, heightAt(P[id].x + Math.cos(a) * hw * rr, P[id].z + Math.sin(a) * hw * rr * 0.6));
+    // 先取寬度內最高的一階；再看周圍一圈，旁邊還有更高的岸就最多再多墊一階（避免浮得太高）
+    const hw = big * CARD_ASPECT * 0.5; let gy = heightAt(P[id].x, P[id].z), gyWide = gy;
+    for (let a = 0; a < 6.28; a += 0.4) for (const rr of [0.5, 1, 1.4]) { const h = heightAt(P[id].x + Math.cos(a) * hw * rr, P[id].z + Math.sin(a) * hw * rr); if (rr <= 1) gy = Math.max(gy, h); gyWide = Math.max(gyWide, h); }
+    gy = Math.min(gyWide, gy + STEP);
     st.holder.position.set(P[id].x, gy, P[id].z);
     st.mesh.userData.spot = st.back.userData.spot = id;
     // 立牌貼地的接觸陰影（暖褐色），取代原本的白色圓底座
