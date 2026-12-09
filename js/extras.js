@@ -1,5 +1,6 @@
 // 走讀魚鄉：音效、語音導覽、集章護照
 import { SPOTS, ROUTES, FACES } from './data.js';
+import { BANDS } from './quiz-data.js';
 
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -121,5 +122,12 @@ export function renderPassport(el, focusRoute) {
         ? `<div class="seal is-on" title="${esc(SPOTS[s].name)}"><b>${esc(sealText(SPOTS[s].name))}</b><i>${fmt(d[s])}</i></div>`
         : `<div class="seal" title="${esc(SPOTS[s].name)}"><b>${i + 1}</b><i>${esc(SPOTS[s].name.slice(0, 6))}</i></div>`).join('')}</div>
     </section>`;
-  }).join('');
+  }).join('') + quizPassport();
+}
+// 護照最後一頁：閱讀闖關進度
+function quizPassport() {
+  const q = store.get('pw-quiz-v1', null); const done = q?.done || {};
+  return `<section class="pp__route pp__quiz" style="--c:#c8463a"><h3><span class="pp__no">🎯</span>閱讀闖關<small>蓋章解鎖關卡，三關都完成就能領證書</small></h3>
+    <div class="pp__qz">${Object.entries(BANDS).map(([k, b]) => { const d = done[k] || {}, n = b.groups.filter((g) => d[g.id]).length;
+      return `<div class="${d.finished ? 'is-full' : ''}"><b>${b.icon} ${b.name}</b><span>${b.groups.map((g) => (d[g.id] ? '✅' : (g.unlock || []).every((id) => passport.has(id)) ? '🔓' : '🔒')).join(' ')}</span><small>${d.finished ? `🎓 已領證書 ${d.finished.certNo}` : `${n} / ${b.groups.length} 關`}</small></div>`; }).join('')}</div></section>`;
 }

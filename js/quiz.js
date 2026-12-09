@@ -1,7 +1,11 @@
 // 走讀魚鄉・閱讀理解闖關：讀文章 → 作答 → 答錯給「去哪裡找」的引導（不直接給答案）→ 完成三個題組領證書
 // 每一次作答、每個題組的閱讀時間都會送到 GAS 試算表，讓老師看到學習「過程」。
 import { BANDS, LEVEL_NAME } from './quiz-data.js';
-import { passage } from './quiz-text.js';
+import { passage, quizNarration, quizVoiceId } from './quiz-text.js';
+import { passport } from './extras.js';
+import { missingStamps, myGrade } from './guide.js';
+import qrcode from '../vendor/qrcode.js';
+import { SPOTS } from './data.js';
 import { fishCanvas } from './paperart.js';
 import { GAS_URL } from './quiz-config.js';
 
@@ -14,6 +18,9 @@ const fmt = (ms) => { const s = Math.round(ms / 1000); return s < 60 ? `${s} 秒
 const bandOf = (g) => (g <= 2 ? 'low' : g <= 4 ? 'mid' : 'high');
 const rid = () => Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-4);
 const TEST = /[?&]quiztest\b/.test(location.search);
+const OPEN_ALL = TEST || /[?&]quizopen\b/.test(location.search);   // 老師上課示範：全部關卡直接打開
+const SITE = 'https://cagoooo.github.io/PaperWorld/';
+const stampCount = () => Object.keys(passport.all()).filter((k) => SPOTS[k]).length;
 
 // 只在畫面看得到時計時（切到別的 App 不算），也記下離開幾次
 const clock = {
@@ -40,12 +47,12 @@ async function flush() {
 }
 addEventListener('online', flush);
 
-export function initQuiz({ onVisitSpot, sfx } = {}) {
+export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
   let st = load(STORE, { profile: null, band: null, sid: null, done: {} });
   const persist = () => save(STORE, st);
   const send = (type, data) => {
     const p = st.profile || {};
-    queue.push({ type, sid: st.sid, ts: new Date().toISOString(), grade: p.grade, cls: p.cls, seat: p.seat, name: p.name, band: BANDS[st.band]?.name || '', ...data });
+    queue.push({ type, sid: st.sid, ts: new Date().toISOString(), grade: p.grade, cls: p.cls, seat: p.seat, name: p.name, band: BANDS[st.band]?.name || '', stamps: stampCount(), ...data });
     save(QUEUE, queue); flush();
   };
   flush();
@@ -65,7 +72,7 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     if (bandKey && st.profile && bandKey !== st.band) { st.band = bandKey; persist(); }
     if (!st.profile) signIn(bandKey); else if (cur) renderGroup(); else hub();
   }
-  function close() { el.hidden = true; document.body.classList.remove('quiz-open'); }
+  function close() { el.hidden = true; document.body.classList.remove('quiz-open'); narrator?.stop(); }
   $('.quiz__x', el).onclick = () => { close(); if (cur) back.hidden = false; };
   back.onclick = () => open();
   el.addEventListener('keydown', (e) => { if (e.key === 'Escape') $('.quiz__x', el).click(); });
@@ -82,9 +89,7 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
       <h2>先告訴老師你是誰</h2>
       <p class="qz-note">🔒 你的名字只會出現在你的證書和老師的後台紀錄，網頁上不會公開給別人看。</p>
       <div class="qz-fields">
-        <label>年級<select name="grade" required>${TEST ? '<option value="0">測試</option>' : ''}${[1, 2, 3, 4, 5, 6].map((g) => `<option value="${g}" ${+p.grade === g ? 'selected' : ''}>${g} 年級</option>`).join('')}</select></label>
-        <label>班級<input name="cls" type="number" min="1" max="30" inputmode="numeric" required value="${esc(p.cls ?? '')}" placeholder="例如 3"></label>
-        <label>座號<input name="seat" type="number" min="1" max="50" inputmode="numeric" required value="${esc(p.seat ?? '')}" placeholder="例如 12"></label>
+        <label class="qz-code">班級座號（5 個數字）<input name="code" inputmode="numeric" pattern="${TEST ? '[0-6]' : '[1-6]'}[0-9]{4}" maxlength="5" required autocomplete="off" value="${esc(p.code ?? (p.grade ? `${p.grade}${String(p.cls).padStart(2, '0')}${String(p.seat).padStart(2, '0')}` : ''))}" placeholder="例：30512"><small class="qz-codeview">例：<b>30512</b> ＝ 3 年 5 班 12 號</small></label>
         <label class="qz-name">姓名<input name="name" maxlength="10" required autocomplete="off" value="${esc(p.name ?? '')}" placeholder="你的名字"></label>
       </div>
       <fieldset class="qz-bands"><legend>挑戰哪一個年段？</legend>${Object.entries(BANDS).map(([k, b]) => `<label style="--c:${b.color}"><input type="radio" name="band" value="${k}"><span>${b.icon} ${b.name}<small>${b.grades}</small></span></label>`).join('')}</fieldset>
@@ -92,11 +97,16 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     </form>`;
     const f = $('form', body);
     const pick = (k) => { const r = f.querySelector(`[name=band][value=${k}]`); if (r) r.checked = true; };
-    pick(bandKey || st.band || bandOf(+f.grade.value || 3));
-    f.grade.onchange = () => { if (!bandKey) pick(bandOf(+f.grade.value || 3)); };
+    const parse = (v) => (/^\d{5}$/.test(v) ? { grade: +v[0], cls: +v.slice(1, 3), seat: +v.slice(3) } : null);
+    const view = () => { const c = parse(f.code.value.trim()); $('.qz-codeview', f).innerHTML = c ? `✅ ${c.grade === 0 ? '測試' : `${c.grade} 年 ${c.cls} 班 ${c.seat} 號`}` : '例：<b>30512</b> ＝ 3 年 5 班 12 號'; return c; };
+    pick(bandKey || st.band || bandOf(parse(f.code.value)?.grade || myGrade() || 3));
+    f.code.oninput = () => { f.code.value = f.code.value.replace(/\D/g, '').slice(0, 5); const c = view(); if (c && !bandKey && c.grade) pick(bandOf(c.grade)); };
+    view();
     f.onsubmit = (e) => {
       e.preventDefault();
-      const prof = { grade: +f.grade.value, cls: +f.cls.value, seat: +f.seat.value, name: f.name.value.trim().slice(0, 10) };
+      const c = parse(f.code.value.trim());
+      if (!c || (!TEST && !c.grade) || c.grade > 6 || !c.cls || !c.seat) { $('.qz-codeview', f).innerHTML = '⚠️ 請輸入 5 個數字：年級 1 碼＋班級 2 碼＋座號 2 碼'; f.code.focus(); return; }
+      const prof = { ...c, code: f.code.value.trim(), name: f.name.value.trim().slice(0, 10) };
       if (!prof.name) return;
       const same = st.profile && ['grade', 'cls', 'seat', 'name'].every((k) => st.profile[k] === prof[k]);
       st = { profile: prof, band: f.band.value, sid: same && st.sid ? st.sid : rid(), done: same ? st.done : {} };
@@ -104,7 +114,7 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
       send('start', { ua: navigator.userAgent.slice(0, 120), w: innerWidth });
       hub();
     };
-    who(); setTimeout(() => f.name.value ? f.querySelector('.btn--go').focus() : f.name.focus(), 50);
+    who(); setTimeout(() => (f.code.value ? (f.name.value ? f.querySelector('.btn--go') : f.name) : f.code).focus(), 50);
   }
 
   // ---------- 2. 題組總覽 ----------
@@ -115,14 +125,22 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     body.innerHTML = `<div class="qz-hub" style="--c:${band.color}">
       <h2>${band.icon} ${band.name}挑戰（${band.grades}）</h2><p>${band.intro}</p>
       <div class="qz-steps"><span>① 先讀文章</span><span>② 回答問題</span><span>③ 答錯就回文章找證據</span><span>④ 完成三關領證書</span></div>
-      <div class="qz-groups">${band.groups.map((g, i) => { const d = done[g.id]; return `<button class="qz-g paper ${d ? 'is-done' : ''}" data-g="${i}" type="button">
-        <b>第 ${i + 1} 關</b><strong>${g.title}</strong><small>${g.qs.length} 題・讀 ${g.passages.length} 篇短文</small>
-        ${d ? `<em>✅ 完成｜第一次就答對 ${d.firstTry}/${g.qs.length}・回去找證據 ${d.lookbacks} 次</em>` : '<em>開始挑戰 ➜</em>'}</button>`; }).join('')}</div>
-      <div class="qz-hubacts">${all ? '<button class="btn btn--go" data-cert type="button">🎓 領取活魚社區走讀證書</button>' : `<p class="qz-note">已完成 ${n} / ${band.groups.length} 關</p>`}
+      <div class="qz-groups">${band.groups.map((g, i) => {
+        const d = done[g.id], miss = OPEN_ALL ? [] : missingStamps(g), lock = !d && miss.length;
+        const seals = (g.unlock || []).map((id) => `<span class="${passport.has(id) ? 'is-on' : ''}">${passport.has(id) ? '🏮' : '⬜'} ${esc(SPOTS[id].name)}</span>`).join('');
+        return `<div class="qz-g paper ${d ? 'is-done' : ''} ${lock ? 'is-lock' : ''}">
+        <b>第 ${i + 1} 關 ${lock ? '🔒' : d ? '✅' : '🔓'}</b><strong>${g.title}</strong><small>${g.qs.length} 題・讀 ${g.passages.length} 篇短文</small>
+        <div class="qz-seals">${seals}</div>
+        ${d ? `<em>完成｜第一次就答對 ${d.firstTry}/${g.qs.length}・回去找證據 ${d.lookbacks} 次</em><button class="qz-mini" data-g="${i}" type="button">再讀一次</button>`
+          : lock ? `<em>先到紙雕世界把這 ${miss.length} 站蓋章就能解鎖</em><button class="btn" data-stamp="${miss[0]}" type="button">🗺️ 去「${esc(SPOTS[miss[0]].name)}」蓋章</button>`
+          : `<button class="btn btn--go" data-g="${i}" type="button">開始挑戰 ➜</button>`}</div>`; }).join('')}</div>
+      <div class="qz-hubacts">${all ? (done.reflect ? '<button class="btn btn--go" data-cert type="button">🎓 領取活魚社區走讀證書</button>' : '<button class="btn btn--go" data-reflect type="button">✍️ 最後一步：寫下你的推薦</button>') : `<p class="qz-note">已完成 ${n} / ${band.groups.length} 關${OPEN_ALL ? '（老師模式：關卡全開）' : ''}</p>`}
         <button class="btn" data-sw type="button">換年段</button><button class="btn" data-me type="button">換人作答</button></div></div>`;
     body.onclick = (e) => {
       const g = e.target.closest('[data-g]'); if (g) return startGroup(+g.dataset.g);
+      const sp = e.target.closest('[data-stamp]'); if (sp) { close(); return onGoStamp?.(sp.dataset.stamp); }
       if (e.target.closest('[data-cert]')) return certificate();
+      if (e.target.closest('[data-reflect]')) return reflect();
       if (e.target.closest('[data-sw]')) { const ks = Object.keys(BANDS); st.band = ks[(ks.indexOf(st.band) + 1) % ks.length]; persist(); return hub(); }
       if (e.target.closest('[data-me]')) { st.profile = null; persist(); return signIn(); }
     };
@@ -132,7 +150,7 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
   let cur = null;
   function startGroup(gi) {
     const band = BANDS[st.band], g = band.groups[gi];
-    const order = (qs) => qs.map((q) => { const idx = q.opts.map((_, i) => i).sort(() => Math.random() - 0.5); return { ...q, opts: idx.map((i) => q.opts[i]), a: idx.indexOf(q.a) }; });
+    const order = (qs) => st.band === 'low' ? qs.map((q) => ({ ...q })) : qs.map((q) => { const idx = q.opts.map((_, i) => i).sort(() => Math.random() - 0.5); return { ...q, opts: idx.map((i) => q.opts[i]), a: idx.indexOf(q.a) }; });
     cur = { gi, g, qs: order(g.qs), qi: -1, t0: clock.now(), leaves0: clock.leaves, readMs: 0, lookbacks: 0, visits: 0, firstTry: 0, attempts: 0, hints: 0, quick: 0, per: [] };
     send('group_start', { group: g.id, groupTitle: g.title });
     renderGroup();
@@ -179,15 +197,18 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     body.querySelectorAll('mark.qz-key').forEach((m) => m.replaceWith(m.textContent));
     const ask = $('.qz-ask', body);
     ask.innerHTML = `<div class="qz-bar"><i style="width:${(cur.qi / total) * 100}%"></i></div>
-      <p class="qz-meta">第 ${cur.qi + 1} / ${total} 題・<span class="qz-lv">${LEVEL_NAME[q.level]}</span></p>
+      <p class="qz-meta">第 ${cur.qi + 1} / ${total} 題・<span class="qz-lv">${LEVEL_NAME[q.level]}</span>${narrator?.supported ? '<button class="qz-mini qz-say" type="button" data-say>🔊 念題目</button>' : ''}</p>
       <h3 class="qz-qt">${esc(q.q)}</h3>
       <div class="qz-opts">${q.opts.map((o, i) => `<button class="qz-opt" type="button" data-i="${i}" ${cur.q.wrong.includes(o) ? 'disabled data-x' : ''}><span>${'ABCD'[i]}</span>${esc(o)}</button>`).join('')}</div>
       <div class="qz-fb" hidden></div>`;
     if (cur.q.hint) showHint(q, true);
+    const say = () => { if (!narrator?.supported) return; if (!narrator.on) narrator.on = true; narrator.speak(quizNarration(st.band, q), quizVoiceId(cur.g, cur.qi)); };
+    if (st.band === 'low' && !resume) setTimeout(say, 350);   // 低年段：題目和選項自動念出來
     ask.onclick = (e) => {
       const b = e.target.closest('.qz-opt:not([disabled])'); if (b) return answer(+b.dataset.i, b);
       const lb = e.target.closest('[data-look]'); if (lb) { cur.lookbacks++; cur.q.lookbacks++; return lookback(lb.dataset.look, cur.q.hint >= 2); }
       const v = e.target.closest('[data-visit]'); if (v) return visit(v.dataset.visit);
+      if (e.target.closest('[data-say]')) return say();
       if (e.target.closest('[data-next]')) { cur.qi++; cur.q = null; return cur.qi < cur.qs.length ? renderQ() : groupDone(); }
     };
     if (matchMedia('(max-width: 900px)').matches) ask.scrollIntoView({ behavior: resume ? 'auto' : 'smooth', block: 'start' });
@@ -204,6 +225,7 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     if (!again && matchMedia('(max-width: 900px)').matches) fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
   function answer(i, btn) {
+    narrator?.stop();
     const q = cur.qs[cur.qi], ok = i === q.a, sec = (clock.now() - cur.q.t0) / 1000;
     cur.q.tries++; cur.attempts++;
     const quick = !ok && sec < 4 && cur.q.tries === 1;
@@ -245,19 +267,41 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     const done = st.done[st.band], band = BANDS[st.band];
     if (band.groups.every((x) => done[x.id]) && !done.finished) {
       const sum = (k) => band.groups.reduce((a, x) => a + done[x.id][k], 0), qn = band.groups.reduce((a, x) => a + x.qs.length, 0);
-      done.finished = { certNo: `PW-${st.band[0].toUpperCase()}-${Date.now().toString(36).slice(-5).toUpperCase()}`, totalSec: sum('totalSec'), readSec: sum('readSec'), firstTry: sum('firstTry'), qn, lookbacks: sum('lookbacks'), date: new Date().toISOString() };
+      done.finished = { certNo: `PW-${st.band[0].toUpperCase()}-${(Date.now().toString(36).slice(-4) + st.sid.slice(0, 3)).toUpperCase()}`, totalSec: sum('totalSec'), readSec: sum('readSec'), firstTry: sum('firstTry'), qn, lookbacks: sum('lookbacks'), date: new Date().toISOString() };
       persist();
       send('finish', { certNo: done.finished.certNo, totalSec: done.finished.totalSec, readSec: done.finished.readSec, firstTry: done.finished.firstTry, questions: qn, lookbacks: done.finished.lookbacks, attempts: sum('attempts'), hints: sum('hints') });
     }
   }
 
-  // ---------- 4. 證書 ----------
+  // ---------- 4. 最後一步：寫下推薦（高層次表達，也是過程紀錄） ----------
+  function reflect() {
+    const band = BANDS[st.band], spots = [...new Set(band.groups.flatMap((g) => g.passages).filter((id) => SPOTS[id]))];
+    body.onclick = null;
+    body.innerHTML = `<form class="qz-sign qz-reflect" style="--c:${band.color}"><h2>✍️ 寫下你的推薦</h2>
+      <p>三關都完成了！最後請你當小小導覽員：<b>你最想推薦哪一個景點給家人？為什麼？</b></p>
+      <label>我最想推薦<select name="spot" required><option value="">請選一個景點</option>${spots.map((id) => `<option value="${id}">${esc(SPOTS[id].name)}</option>`).join('')}</select></label>
+      <label>推薦的原因（至少 ${st.band === 'low' ? 6 : 15} 個字）<textarea name="why" rows="4" maxlength="200" required placeholder="${st.band === 'low' ? '例如：因為那裡有老榕樹，很涼快。' : '例如：因為文章說……，我覺得……'}"></textarea><small class="qz-count">0 字</small></label>
+      <button class="btn btn--go" type="submit">送出，領取證書 ➜</button></form>`;
+    const f = $('form', body), min = st.band === 'low' ? 6 : 15;
+    f.why.oninput = () => { $('.qz-count', f).textContent = `${f.why.value.trim().length} 字`; };
+    f.onsubmit = (e) => {
+      e.preventDefault();
+      const why = f.why.value.trim();
+      if (why.length < min) { $('.qz-count', f).textContent = `還差 ${min - why.length} 個字喔！`; f.why.focus(); return; }
+      const done = st.done[st.band]; done.reflect = { spot: f.spot.value, why }; persist();
+      send('reflect', { spot: SPOTS[f.spot.value]?.name || '', text: why });
+      certificate();
+    };
+    f.spot.focus();
+  }
+
+  // ---------- 5. 證書 ----------
   async function certificate() {
     const f = st.done[st.band]?.finished; if (!f) return hub();
     body.innerHTML = `<div class="qz-cert"><canvas width="1600" height="1130" aria-label="活魚社區走讀證書"></canvas>
       <div class="qz-hubacts"><button class="btn btn--go" data-dl type="button">⬇️ 下載證書</button><button class="btn" data-pr type="button">🖨️ 列印</button><button class="btn" data-hub type="button">回到關卡</button></div></div>`;
     const cv = $('canvas', body);
-    await drawCert(cv, st.profile, BANDS[st.band], f);
+    await drawCert(cv, st.profile, BANDS[st.band], f, `${SITE}?cert=${f.certNo}`);
     body.onclick = (e) => {
       if (e.target.closest('[data-hub]')) return hub();
       if (e.target.closest('[data-dl]')) { const a = document.createElement('a'); a.download = `走讀魚鄉證書-${st.profile.name}.png`; a.href = cv.toDataURL('image/png'); a.click(); }
@@ -265,10 +309,27 @@ export function initQuiz({ onVisitSpot, sfx } = {}) {
     };
   }
 
+  // ---------- 掃證書 QR code：到後台核對證書編號 ----------
+  async function verifyCert(no) {
+    el.hidden = false; document.body.classList.add('quiz-open'); $('.quiz__who', el).textContent = '';
+    body.onclick = null;
+    body.innerHTML = '<div class="qz-done"><div class="qz-medal">🔎</div><h2>正在核對證書…</h2></div>';
+    let r = null;
+    try { r = await (await fetch(`${GAS_URL}?action=verify&no=${encodeURIComponent(no)}`)).json(); } catch { /* 沒網路 */ }
+    body.innerHTML = r?.valid
+      ? `<div class="qz-done"><div class="qz-medal">✅</div><h2>這是真的「活魚社區走讀小達人」證書</h2>
+         <ul class="qz-stats qz-stats--3"><li><b>${esc(r.band)}</b>挑戰年段</li><li><b>${esc(r.date)}</b>完成日期</li><li><b>${esc(r.name)}</b>獲獎同學</li></ul>
+         <p class="qz-note">證書編號 ${esc(no)}｜桃園市龍潭區石門國民小學「走讀魚鄉」閱讀闖關</p><button class="btn btn--go" type="button" data-close>來看看走讀魚鄉 ➜</button></div>`
+      : `<div class="qz-done"><div class="qz-medal">❓</div><h2>${r ? '查不到這張證書' : '現在連不上網路，請稍後再試'}</h2><p class="qz-note">證書編號 ${esc(no)}</p><button class="btn" type="button" data-close>來看看走讀魚鄉 ➜</button></div>`;
+    $('[data-close]', body).onclick = () => { close(); history.replaceState(null, '', location.pathname); };
+  }
+  const certNo = new URLSearchParams(location.search).get('cert');
+  if (certNo && /^PW-[LMH]-[0-9A-Z]{4,10}$/.test(certNo)) setTimeout(() => verifyCert(certNo), 400);
+
   return { open, close };
 }
 
-async function drawCert(cv, p, band, f) {
+async function drawCert(cv, p, band, f, verifyUrl) {
   try { await document.fonts.ready; await document.fonts.load('900 40px "Noto Serif TC"', '活魚社區走讀小達人'); } catch { /* 用備用字型 */ }
   const c = cv.getContext('2d'), W = cv.width, H = cv.height, serif = '"Noto Serif TC","PMingLiU",serif', sans = '"Noto Sans TC","Microsoft JhengHei",sans-serif';
   c.fillStyle = '#efe2c6'; c.fillRect(0, 0, W, H);
@@ -276,7 +337,7 @@ async function drawCert(cv, p, band, f) {
   c.strokeStyle = '#c8463a'; c.lineWidth = 8; c.strokeRect(62, 62, W - 124, H - 124);
   c.lineWidth = 2; c.strokeRect(78, 78, W - 156, H - 156);
   // 四角的紙雕魚
-  [[0, 150, 150, -0.25, false], [2, W - 150, 150, 0.25, true], [1, 150, H - 150, 0.2, false], [0, W - 150, H - 150, -0.2, true]].forEach(([k, x, y, r, flip]) => {
+  [[0, 150, 150, -0.25, false], [2, W - 150, 150, 0.25, true],  [0, W - 150, H - 150, -0.2, true]].forEach(([k, x, y, r, flip]) => {
     c.save(); c.translate(x, y); c.rotate(r); if (flip) c.scale(-1, 1); c.drawImage(fishCanvas(k), -110, -55, 220, 110); c.restore();
   });
   const logo = new Image(); logo.src = 'icons/school-logo.png';
@@ -303,6 +364,13 @@ async function drawCert(cv, p, band, f) {
   c.fillStyle = '#2d2a26'; c.font = `700 30px ${sans}`;
   c.fillText(`中華民國 ${d.getFullYear() - 1911} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`, W / 2, 935);
   c.fillStyle = '#6b6257'; c.font = `500 22px ${sans}`; c.fillText(`證書編號 ${f.certNo}`, W / 2, 975);
+  // 左下角 QR code：掃描到網站核對證書
+  const qr = qrcode(0, 'M'); qr.addData(verifyUrl); qr.make();
+  const n = qr.getModuleCount(), box = 150, cell = box / n, qx = 210, qy = 860;
+  c.fillStyle = '#fff'; c.fillRect(qx - 10, qy - 10, box + 20, box + 20);
+  c.fillStyle = '#2d2a26';
+  for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (qr.isDark(r, k)) c.fillRect(qx + k * cell, qy + r * cell, Math.ceil(cell), Math.ceil(cell));
+  c.textAlign = 'center'; c.font = `700 20px ${sans}`; c.fillText('掃描驗證證書', qx + box / 2, qy + box + 34);
   // 紅色印章
   c.save(); c.translate(W - 250, 950); c.rotate(-0.18);
   c.strokeStyle = '#c8463a'; c.fillStyle = 'rgba(200,70,58,.08)'; c.lineWidth = 7;

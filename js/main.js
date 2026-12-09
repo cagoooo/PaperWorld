@@ -2,6 +2,7 @@ if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL, FISH, FISH_STORY, XIAN, fishNarration, xianNarration } from './data.js';
 import { fishCanvas } from './paperart.js';
 import { initQuiz } from './quiz.js';
+import { initGuide, myGrade, bandOfGrade } from './guide.js';
 import { createWorld } from './world.js';
 import { sfx, narrator, passport, renderPassport } from './extras.js';
 
@@ -438,8 +439,17 @@ function toast(msg) {
 }
 
 // ---------- 閱讀闖關 ----------
+const goSpot = (id) => {
+  document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
+  closeChooser();
+  const r = world?.route, i = r ? r.stops.indexOf(id) : -1;
+  if (i >= 0) { world.pause(); setPlayLabel(false); world.goStop(i); return; }
+  world?.focusSpot(id);
+  setTimeout(() => showPop(id), 400);
+};
 const quiz = initQuiz({
-  sfx,
+  sfx, narrator,
+  onGoStamp: goSpot,
   onVisitSpot(id) {
     document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
     closeChooser();
@@ -447,5 +457,20 @@ const quiz = initQuiz({
     setTimeout(() => showPop(id, '🎯 闖關找證據：讀完說明卡，再按右下「回到闖關題目」'), 400);
   },
 });
-$('#quizBtn').onclick = () => quiz.open();
+$('#quizBtn').onclick = () => quiz.open(myGrade() ? bandOfGrade(myGrade()) : undefined);
+
+// ---------- 任務指引 ----------
+const guide = initGuide({
+  chooseRoute: (id) => { music.kick(); chooseRoute(id); },
+  openQuiz: (b) => quiz.open(b),
+  focusSpot: goSpot,
+  getState: () => {
+    const sb = $('.pop__stamp', pop);
+    return { choosing: !chooser.hidden, quizOpen: document.body.classList.contains('quiz-open') || !ppEl.hidden, route: world?.route?.id || '', free: !!document.body.dataset.free,
+      popSpot: !pop.hidden && pop.dataset.spot, stampable: !pop.hidden && !sb.hidden && !sb.disabled };
+  },
+});
+setInterval(guide.update, 800);
+new MutationObserver(() => { guide.update(); if (chooser.hidden) guide.maybeCoach(); }).observe(chooser, { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(guide.update).observe(pop, { attributes: true, attributeFilter: ['hidden', 'data-spot'] });
 document.querySelectorAll('[data-band]').forEach((b) => (b.onclick = () => quiz.open(b.dataset.band)));
