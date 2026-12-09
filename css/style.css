@@ -684,3 +684,49 @@ body.coaching .pop{display:none}
 .pop:has(.pop__desc.zy){width:min(480px,calc(100vw - 32px));max-height:calc(100% - 110px);overflow-y:auto}
 .qzteach{margin:18px 0 0;padding:12px 16px;background:#fff;border:2px dashed var(--line);border-radius:10px;font-weight:700}
 .qzteach a{color:var(--red)}
+
+/* ===== 1.10.3 手機版精簡介面：把畫面讓給紙雕場景 ===== */
+@media (max-width:900px){
+  #hero{height:calc(100svh - 36px)}
+  /* 上方狀態：一行細條，小標與站名同一行 */
+  .status{padding:5px 12px;gap:8px;border-left-width:5px}
+  .status>div{display:flex;align-items:baseline;gap:8px;min-width:0}
+  .status__icon{font-size:18px}
+  .status__k{flex:none;font-size:12px}
+  .status__v{font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  /* 任務卡：一行文字＋右側小按鈕，進度條與小標收起 */
+  .quest{display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-left-width:5px}
+  .quest__k,.quest__bar{display:none}
+  .quest__t{flex:1;min-width:0;margin:0;font-size:14px;line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .quest__acts{flex:none;margin:0}
+  .quest__acts .qz-mini,.quest__acts .btn{min-height:36px;padding:4px 10px;font-size:13px;white-space:nowrap}
+  /* 下方路線列：收掉標題列，站點圓點與按鈕縮小 */
+  .dock{bottom:8px;padding:6px 10px 8px}
+  .dock__head{display:none}
+  .dock__route{height:46px;margin:4px 6px 2px}
+  .dock__line{top:13px}
+  .stop i{width:30px;height:30px;font-size:13px;line-height:24px}
+  .stop.cur span{top:34px;font-size:12px}
+  .dock__ctl{gap:8px}
+  .ctl{min-height:42px;font-size:15px}
+}
+@media (max-width:640px){.status{top:64px}}
+@media (min-width:641px) and (max-width:900px){.status{top:100px}}
+@media (max-width:420px){
+  .ctl{min-width:44px;padding:0 10px}.ctl--main{min-width:92px}
+}
+/* 橫拿手機（高度很矮）：標題縮成一行、狀態與任務放左上、路線列靠下 */
+@media (max-height:500px) and (orientation:landscape){
+  #hero{height:100svh;min-height:0}
+  .ttl{top:8px;left:8px;padding:4px 10px;transform:none}
+  .ttl__stamp,.ttl p{display:none}
+  .ttl h1{font-size:20px}
+  .tools{top:8px;right:8px;gap:6px}
+  .tool{min-height:38px;padding:0 10px;font-size:13px}
+  .status{top:54px;left:8px;right:auto;width:min(380px,48vw);max-width:none;min-width:0;transform:none}
+  .quest{left:8px;width:min(380px,48vw)}
+  .quest__t{-webkit-line-clamp:1}
+  .dock{left:auto;right:8px;transform:none;width:min(470px,calc(52vw - 16px));bottom:6px}
+  .dock__head{display:none}
+  .pop{max-height:calc(100svh - 64px)}
+}
