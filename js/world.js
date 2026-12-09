@@ -797,6 +797,9 @@ export function createWorld(container, { onSelect, onArrive, onProgress, onReady
       focusV.project(camera); lens.focus((focusV.y + 1) / 2, dt);
     }
     actor.rotation.y = yaw;
+    // 鏡頭從高處往下看時，小人、小船、巴士也像立牌一樣往後仰、並放大一點，才不會被壓成一小片
+    for (const o of [walker, bus, boat]) o.pivot.rotation.x = -lean;
+    actor.scale.setScalar(Math.min(1.8, Math.max(1, camera.position.distanceTo(actor.position) / 26)));
     for (const b of billboards) b.rotation.y = yaw;
     stepFish(dt); stepFlags(t);
     for (const cl of clouds) { cl.position.x += cl.userData.v * dt; if (cl.position.x > 75) cl.position.x = -75; }
