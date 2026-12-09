@@ -733,3 +733,11 @@ body.coaching .pop{display:none}
 /* 1.10.9 闖關關卡卡片：按鈕與長文字不再撐破卡片（注音模式字變寬時特別明顯） */
 .qz-groups{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}.qz-g{min-width:0}.qz-g .btn,.qz-g .qz-mini{white-space:normal;max-width:100%;text-align:left;line-height:1.5;height:auto}.qz-g .qz-tags,.qz-g>*{max-width:100%;overflow-wrap:anywhere}
 @media (max-width:760px){.qz-groups{grid-template-columns:minmax(0,1fr)}}
+/* 1.10.10 注音模式的按鈕、小標籤：行距加高、上下留足空間，注音才不會擠在一起或壓到邊框 */
+.quiz__body.zy :is(.btn,.qz-mini,.qz-fbacts button){font-size:1.05em;line-height:1.75;padding-top:.4em;padding-bottom:.4em;height:auto;min-height:2.6em}
+.quiz__body.zy .qz-mini{padding-left:.9em;padding-right:.9em}
+.quiz__body.zy :is(.qz-seals span,.qz-steps span){font-size:1em;line-height:1.7;padding-top:.15em;padding-bottom:.15em}
+.quiz__body.zy .qz-opt{font-size:1.1em;line-height:1.7}
+.quiz__body.zy .qz-opt span{width:2em;height:2em}
+.quiz__body.zy .qz-hubacts,.quiz__body.zy .qz-fbacts{gap:12px}
+.quiz__body.zy .qz-mini{border-radius:16px;text-align:left}
