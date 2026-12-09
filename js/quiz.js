@@ -6,6 +6,7 @@ import { passport } from './extras.js';
 import { missingStamps, myGrade } from './guide.js';
 import qrcode from '../vendor/qrcode.js';
 import { SPOTS } from './data.js';
+import { zhuyin } from './zhuyin.js';
 import { fishCanvas } from './paperart.js';
 import { GAS_URL } from './quiz-config.js';
 
@@ -47,7 +48,7 @@ async function flush() {
 }
 addEventListener('online', flush);
 
-export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
+export function initQuiz({ onVisitSpot, onGoStamp, onProgress, toast: note = () => {}, sfx, narrator } = {}) {
   let st = load(STORE, { profile: null, band: null, sid: null, done: {} });
   const persist = () => save(STORE, st);
   const send = (type, data) => {
@@ -57,20 +58,61 @@ export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
   };
   flush();
 
+  // ---------- 換一台 iPad 進度也跟著走：用班級座號＋姓名把印章與闖關進度存到後台 ----------
+  const OWNER = 'pw-passport-owner', FRESH = 90 * 60 * 1000;
+  const pkey = (p) => `${p.grade}-${p.cls}-${p.seat}-${p.name}`;
+  const active = () => st.profile && Date.now() - (st.activeAt || 0) < FRESH;   // 90 分鐘內登入過才算同一位同學在用
+  let syncT = 0;
+  function syncUp() {
+    if (!st.profile) return;
+    clearTimeout(syncT);
+    syncT = setTimeout(() => {
+      send('sync', { data: JSON.stringify({ stamps: passport.all(), done: st.done }) });
+      save(OWNER, { k: pkey(st.profile), at: Date.now() });
+    }, 1200);
+  }
+  async function pullAndMerge() {
+    const p = st.profile, own = load(OWNER, null);
+    let local = passport.all();
+    // 這台裝置上一位登入的是別人：他留下的章不算，只保留他離開後才蓋的章
+    if (own && own.k !== pkey(p)) local = Object.fromEntries(Object.entries(local).filter(([, t]) => t > own.at));
+    let remote = null;
+    if (GAS_URL && navigator.onLine) {
+      try {
+        const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 9000);
+        const r = await fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, signal: ac.signal,
+          body: JSON.stringify({ type: 'pull', grade: p.grade, cls: p.cls, seat: p.seat, name: p.name }) });
+        clearTimeout(to); remote = (await r.json())?.data || null;
+      } catch { /* 連不上就先用這台的紀錄 */ }
+    }
+    const stamps = { ...(remote?.stamps || {}) };
+    for (const [id, t] of Object.entries(local)) stamps[id] = Math.min(stamps[id] || t, t);
+    passport.replace(stamps);
+    for (const [b, d] of Object.entries(remote?.done || {})) { st.done[b] ||= {}; for (const [k, v] of Object.entries(d)) if (!(k in st.done[b])) st.done[b][k] = v; }
+    persist(); syncUp(); onProgress?.();
+    return { got: Object.keys(remote?.stamps || {}).length };
+  }
+
   const el = document.createElement('div');
   el.id = 'quiz'; el.className = 'quiz'; el.hidden = true;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'qzTitle');
-  el.innerHTML = `<div class="quiz__box paper"><header class="quiz__top"><b id="qzTitle">🎯 走讀魚鄉・閱讀闖關</b><span class="quiz__who"></span><button class="quiz__x" type="button" aria-label="關閉闖關">✕</button></header><div class="quiz__body"></div></div>`;
+  el.innerHTML = `<div class="quiz__box paper"><header class="quiz__top"><b id="qzTitle">🎯 走讀魚鄉・閱讀闖關</b><span class="quiz__who"></span><button class="zybtn quiz__zy" type="button" aria-pressed="false" title="顯示注音" hidden>ㄅ 注音</button><button class="quiz__x" type="button" aria-label="關閉闖關">✕</button></header><div class="quiz__body"></div></div>`;
   document.body.append(el);
   const back = document.createElement('button');
   back.className = 'quiz-back paper'; back.type = 'button'; back.hidden = true; back.textContent = '↩ 回到闖關題目';
   document.body.append(back);
   const body = $('.quiz__body', el);
+  // 注音：低年段預設打開（可切換），畫面每次重畫後自動補上注音
+  const zyBtn = $('.quiz__zy', el);
+  const zyOn = () => st.band === 'low' && zhuyin.isOn(true);
+  const paintZy = () => { const on = zyOn(); zyBtn.hidden = st.band !== 'low' || !st.profile; zyBtn.classList.toggle('is-on', on); zyBtn.setAttribute('aria-pressed', on); zhuyin.paint(body, on); };
+  new MutationObserver(paintZy).observe(body, { childList: true, subtree: true });
+  zyBtn.onclick = () => { zhuyin.set(!zhuyin.isOn(true)); paintZy(); };
 
   function open(bandKey) {
     el.hidden = false; back.hidden = true; document.body.classList.add('quiz-open');
     if (bandKey && st.profile && bandKey !== st.band) { st.band = bandKey; persist(); }
-    if (!st.profile) signIn(bandKey); else if (cur) renderGroup(); else hub();
+    if (!st.profile || !active()) signIn(bandKey); else if (cur) renderGroup(); else hub();
   }
   function close() { el.hidden = true; document.body.classList.remove('quiz-open'); narrator?.stop(); }
   $('.quiz__x', el).onclick = () => { close(); if (cur) back.hidden = false; };
@@ -110,9 +152,10 @@ export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
       if (!prof.name) return;
       const same = st.profile && ['grade', 'cls', 'seat', 'name'].every((k) => st.profile[k] === prof[k]);
       st = { profile: prof, band: f.band.value, sid: same && st.sid ? st.sid : rid(), done: same ? st.done : {} };
-      save('pw-quiz-last', prof); persist();
+      st.activeAt = Date.now(); save('pw-quiz-last', prof); persist();
       send('start', { ua: navigator.userAgent.slice(0, 120), w: innerWidth });
-      hub();
+      body.innerHTML = '<div class="qz-done"><div class="qz-medal">⏳</div><h2>正在找你的走讀紀錄…</h2></div>';
+      pullAndMerge().then((r) => { hub(); if (r.got) note(`☁️ 找回你之前的 ${r.got} 個印章和闖關紀錄`); });
     };
     who(); setTimeout(() => (f.code.value ? (f.name.value ? f.querySelector('.btn--go') : f.name) : f.code).focus(), 50);
   }
@@ -253,7 +296,7 @@ export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
     const g = cur.g, totalMs = clock.now() - cur.t0;
     const res = { firstTry: cur.firstTry, attempts: cur.attempts, hints: cur.hints, lookbacks: cur.lookbacks, visits: cur.visits, readSec: Math.round(cur.readMs / 1000), totalSec: Math.round(totalMs / 1000), quick: cur.quick, leaves: clock.leaves - cur.leaves0 };
     send('group_done', { group: g.id, groupTitle: g.title, questions: cur.qs.length, ...res });
-    (st.done[st.band] ||= {})[g.id] = res; persist();
+    (st.done[st.band] ||= {})[g.id] = res; persist(); syncUp();
     const praise = [];
     if (res.lookbacks) praise.push(`你回到文章找證據 ${res.lookbacks} 次，這是好讀者的習慣！`);
     if (res.readSec >= 30) praise.push(`作答前你先讀了 ${fmt(res.readSec * 1000)}，讀得很仔細。`);
@@ -288,7 +331,7 @@ export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
       e.preventDefault();
       const why = f.why.value.trim();
       if (why.length < min) { $('.qz-count', f).textContent = `還差 ${min - why.length} 個字喔！`; f.why.focus(); return; }
-      const done = st.done[st.band]; done.reflect = { spot: f.spot.value, why }; persist();
+      const done = st.done[st.band]; done.reflect = { spot: f.spot.value, why }; persist(); syncUp();
       send('reflect', { spot: SPOTS[f.spot.value]?.name || '', text: why });
       certificate();
     };
@@ -326,7 +369,9 @@ export function initQuiz({ onVisitSpot, onGoStamp, sfx, narrator } = {}) {
   const certNo = new URLSearchParams(location.search).get('cert');
   if (certNo && /^PW-[LMH]-[0-9A-Z]{4,10}$/.test(certNo)) setTimeout(() => verifyCert(certNo), 400);
 
-  return { open, close };
+  // 蓋章後：如果 90 分鐘內登入過闖關，就順便存到後台
+  const onStamp = () => { if (active()) { st.activeAt = Date.now(); persist(); syncUp(); } };
+  return { open, close, onStamp };
 }
 
 async function drawCert(cv, p, band, f, verifyUrl) {

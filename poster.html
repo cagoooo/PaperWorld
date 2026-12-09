@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>現場蓋章海報｜走讀魚鄉・石門國小</title>
+<link rel="icon" href="favicon.svg">
+<style>
+  :root{--ink:#2d2a26;--muted:#6b6257;--red:#c8463a;--paper:#fbf6ec;--line:#e3d6bd;--sans:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;--serif:"Noto Serif TC","PMingLiU",serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:#efe6d3;color:var(--ink);font-family:var(--sans)}
+  .bar{position:sticky;top:0;z-index:2;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:14px max(16px,3vw);background:#fff;border-bottom:3px solid var(--red);box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  .bar h1{margin:0;font:900 1.3rem var(--serif)}
+  .bar p{margin:0;color:var(--muted);flex:1 1 320px}
+  .bar select,.bar button{font:700 1rem var(--sans);padding:10px 14px;border-radius:10px;border:2px solid var(--line);background:#fff;min-height:44px}
+  .bar button{background:var(--red);border-color:var(--red);color:#fff;cursor:pointer}
+  .sheet{display:grid;justify-content:center;gap:20px;padding:24px 12px 40px}
+  .poster{width:210mm;height:148mm;background:var(--paper);border:3mm solid var(--c);border-radius:4mm;padding:9mm 12mm;display:grid;grid-template-columns:1fr 62mm;gap:8mm;align-items:center;position:relative;overflow:hidden;box-shadow:0 6px 20px rgba(0,0,0,.12);break-inside:avoid}
+  .poster .head{display:flex;align-items:center;gap:4mm;font-weight:900;color:var(--muted);font-size:11pt}
+  .poster .head img{width:13mm;height:13mm}
+  .poster .no{display:inline-block;background:var(--c);color:#fff;border-radius:99px;padding:1mm 4mm;font-size:12pt;font-weight:900;margin:5mm 0 2mm}
+  .poster h2{margin:0 0 3mm;font:900 30pt/1.15 var(--serif)}
+  .poster .q{margin:0;font-size:12.5pt;line-height:1.6}
+  .poster .how{margin-top:5mm;font-size:11pt;color:var(--muted);font-weight:700}
+  .poster .qr{background:#fff;border-radius:3mm;padding:3mm;text-align:center}
+  .poster .qr canvas{width:56mm;height:56mm;image-rendering:pixelated;display:block}
+  .poster .qr b{display:block;margin-top:2mm;font-size:12pt}
+  .poster .fish{position:absolute;right:-6mm;bottom:-8mm;font-size:34mm;opacity:.12;transform:rotate(-12deg)}
+  .credit{text-align:center;padding:24px;color:var(--muted)}
+  .credit a{color:inherit;border-bottom:1px dotted currentColor;text-decoration:none}
+  @media (max-width:900px){.sheet{justify-content:stretch}.poster{width:100%;height:auto;grid-template-columns:1fr;padding:6vw}.poster .qr canvas{width:60vw;height:60vw;margin:0 auto}}
+  @page{size:A4 portrait;margin:0}
+  @media print{
+    body{background:#fff}.bar,.credit{display:none}
+    .sheet{display:block;padding:0}
+    .poster{margin:0 auto;box-shadow:none;border-radius:0;height:148.4mm;width:210mm}
+    .poster:nth-child(2n){break-after:page}
+  }
+</style>
+</head>
+<body>
+<header class="bar">
+  <h1>📍 現場蓋章海報</h1>
+  <p>每一張海報對應一個走讀站點。貼在現場，學生用平板相機掃描，就會在「走讀護照」蓋上這一站的章，並打開這站的介紹。A4 一張印兩站。</p>
+  <select id="route" aria-label="選擇路線"><option value="">全部站點</option></select>
+  <button id="print" type="button">🖨️ 列印</button>
+</header>
+<main class="sheet" id="sheet"></main>
+<footer class="credit">石門國小「水與文化・走讀魚鄉」｜Made with <span aria-label="愛心">❤️</span> by <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer">阿凱老師</a></footer>
+<script type="module">
+  import { SPOTS, ROUTES, FACES } from './js/data.js';
+  import qrcode from './vendor/qrcode.js';
+  const SITE = 'https://cagoooo.github.io/PaperWorld/';
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const sel = document.getElementById('route');
+  ROUTES.forEach((r) => sel.add(new Option(`${r.grade}・${r.mode}〈${r.title}〉`, r.id)));
+  function draw(canvas, text) {
+    const q = qrcode(0, 'M'); q.addData(text); q.make();
+    const n = q.getModuleCount(), m = 4, s = 10, c = canvas.getContext('2d');
+    canvas.width = canvas.height = (n + m * 2) * s;
+    c.fillStyle = '#fff'; c.fillRect(0, 0, canvas.width, canvas.height); c.fillStyle = '#2d2a26';
+    for (let r = 0; r < n; r++) for (let k = 0; k < n; k++) if (q.isDark(r, k)) c.fillRect((k + m) * s, (r + m) * s, s, s);
+  }
+  function render() {
+    const rs = sel.value ? ROUTES.filter((r) => r.id === sel.value) : ROUTES;
+    const seen = new Set(), list = [];
+    rs.forEach((r) => r.stops.forEach((id, i) => { if (!seen.has(id)) { seen.add(id); list.push({ id, r, i }); } }));
+    const sheet = document.getElementById('sheet');
+    sheet.innerHTML = list.map(({ id, r, i }) => {
+      const s = SPOTS[id], tags = ROUTES.filter((x) => x.stops.includes(id)).map((x) => `${x.grade}第 ${x.stops.indexOf(id) + 1} 站`).join('・');
+      return `<section class="poster" style="--c:${FACES[r.face].color}">
+        <div><div class="head"><img src="icons/school-logo.png" alt="">石門國小・水與文化「走讀魚鄉」現場蓋章站</div>
+          <span class="no">${esc(tags)}</span><h2>${esc(s.name)}</h2>
+          <p class="q">🔍 走讀任務：${esc(s.quest)}</p>
+          <p class="how">📱 完成任務後，用平板相機掃右邊的 QR code，就能在走讀護照蓋章！</p></div>
+        <div class="qr"><canvas data-url="${SITE}?stamp=${id}"></canvas><b>掃我蓋章</b></div><span class="fish" aria-hidden="true">🐟</span></section>`;
+    }).join('');
+    sheet.querySelectorAll('canvas').forEach((c) => draw(c, c.dataset.url));
+  }
+  sel.onchange = render;
+  document.getElementById('print').onclick = () => print();
+  render();
+</script>
+</body>
+</html>

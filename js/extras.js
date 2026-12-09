@@ -102,6 +102,7 @@ export const passport = {
   has: (id) => !!store.get(KEY, {})[id],
   stamp(id) { const d = store.get(KEY, {}); if (d[id]) return false; d[id] = Date.now(); store.set(KEY, d); return true; },
   clear() { store.set(KEY, {}); },
+  replace(d) { store.set(KEY, d || {}); },
   countFor: (r) => r.stops.filter((s) => passport.has(s)).length,
 };
 

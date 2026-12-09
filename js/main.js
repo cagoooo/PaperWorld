@@ -3,6 +3,7 @@ import { SPOTS, ROUTES, FACES, EEC_COURSES, SCHOOL, FISH, FISH_STORY, XIAN, fish
 import { fishCanvas } from './paperart.js';
 import { initQuiz } from './quiz.js';
 import { initGuide, myGrade, bandOfGrade } from './guide.js';
+import { zhuyin } from './zhuyin.js';
 import { createWorld } from './world.js';
 import { sfx, narrator, passport, renderPassport } from './extras.js';
 
@@ -36,6 +37,7 @@ function showPop(id, extra = '') {
   pop.classList.remove('pop--fish'); $('.btn--map', pop).hidden = false; $('.btn--more', pop).hidden = false; $('.pop__fishimg', pop)?.remove();
   setStampBtn(id);
   $('.btn--say', pop).hidden = !narrator.supported;
+  paintPop();
 }
 let popSay = null;
 // 點到水裡跳的魚、活魚街的魚旗 → 魚鄉小百科卡
@@ -56,7 +58,16 @@ function showFishPop(k) {
   pop.hidden = false; pop.style.animation = 'none'; void pop.offsetWidth; pop.style.animation = '';
   pop.dataset.spot = ''; pop.dataset.auto = ''; popSay = { id: `fish-${k}`, text: fishNarration(k) };
   $('.btn--say', pop).hidden = !narrator.supported;
+  paintPop();
 }
+// 注音：一、二年級預設打開，說明卡右上角可以切換
+const popZyOn = () => zhuyin.isOn(myGrade() > 0 && myGrade() <= 2);
+function paintPop() {
+  const on = popZyOn(), b = $('.pop__zy', pop);
+  b.setAttribute('aria-pressed', on); b.classList.toggle('is-on', on);
+  ['.pop__kick', '.pop__name', '.pop__desc', '.pop__quest span'].forEach((s) => zhuyin.paint($(s, pop), on));
+}
+$('.pop__zy', pop).onclick = () => { zhuyin.set(!popZyOn()); paintPop(); syncInset(); };
 const narration = (id) => { const s = SPOTS[id]; return `${s.name}。${s.desc}${/[。！？]$/.test(s.desc) ? '' : '。'}走讀任務：${s.quest}`; };
 function setStampBtn(id) {
   const b = $('.pop__stamp', pop), done = passport.has(id), inRoute = routesOf(id).length > 0;
@@ -65,7 +76,7 @@ function setStampBtn(id) {
 }
 $('.pop__stamp', pop).onclick = (e) => {
   const id = pop.dataset.spot; if (!id || !passport.stamp(id)) return;
-  sfx.play('stamp'); setStampBtn(id); updatePassCount();
+  sfx.play('stamp'); setStampBtn(id); updatePassCount(); quiz.onStamp();
   const s = document.createElement('div'); s.className = 'stamp-fly'; s.textContent = SPOTS[id].name.slice(0, 4);
   const r = e.currentTarget.getBoundingClientRect(); s.style.left = `${r.left + r.width / 2}px`; s.style.top = `${r.top}px`;
   document.body.append(s); setTimeout(() => s.remove(), 1400);
@@ -148,6 +159,7 @@ $('#chooserGrid').innerHTML = ['g1', 'g2', 'g3', 'g4', 'g5', 'g6'].map((id) => {
   </button>`;
 }).join('');
 $('#chooserGrid').addEventListener('click', (e) => { const b = e.target.closest('[data-route]'); if (b) { music.kick(); chooseRoute(b.dataset.route); } });
+$('#howBtn').onclick = () => { music.kick(); if (!world?.route && !document.body.dataset.free) chooseRoute(''); closeChooser(); guide.restartCoach(); };
 $('#freeBtn').onclick = () => { music.kick(); chooseRoute(''); closeChooser(); };
 $('#toCourses').onclick = () => closeChooser();
 function openChooser() {
@@ -428,8 +440,20 @@ function selectMapSpot(id, scroll = false) {
   }
   $('#loading').classList.add('done');
   const fromHash = location.hash.match(/^#route-(g\d)$/);
-  if (fromHash) chooseRoute(fromHash[1]); else openChooser();
+  const siteStamp = new URLSearchParams(location.search).get('stamp');
+  if (siteStamp && SPOTS[siteStamp] && routesOf(siteStamp).length) stampOnSite(siteStamp);
+  else if (fromHash) chooseRoute(fromHash[1]); else openChooser();
 })();
+// 掃現場海報的 QR code：直接蓋這一站的章，並打開這站的介紹
+function stampOnSite(id) {
+  history.replaceState(null, '', location.pathname + location.hash);
+  const first = passport.stamp(id);
+  updatePassCount(); quiz.onStamp();
+  chooseRoute('');
+  world?.focusSpot(id);
+  setTimeout(() => { showPop(id, first ? '📍 現場蓋章成功！' : '📍 這一站之前已經蓋過章囉'); sfx.play('stamp'); }, 500);
+  toast(first ? `🏮 蓋好了！「${SPOTS[id].name}」的章已經在你的走讀護照裡` : `「${SPOTS[id].name}」之前已經蓋過章囉`);
+}
 initMap();
 
 // 小提示泡泡
@@ -448,8 +472,9 @@ const goSpot = (id) => {
   setTimeout(() => showPop(id), 400);
 };
 const quiz = initQuiz({
-  sfx, narrator,
+  sfx, narrator, toast,
   onGoStamp: goSpot,
+  onProgress: () => { updatePassCount(); if (!pop.hidden && pop.dataset.spot) setStampBtn(pop.dataset.spot); },
   onVisitSpot(id) {
     document.getElementById('hero').scrollIntoView({ behavior: 'smooth' });
     closeChooser();

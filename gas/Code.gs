@@ -8,7 +8,8 @@ var SHEETS = {
   '作答明細': ['時間', '作答序號', '年級', '班級', '座號', '姓名', '年段', '題組', '題號', '閱讀層次', '題目', '選擇的答案', '結果', '答錯(1/0)', '第幾次嘗試', '當時提示層級', '本題累計秒數', '回去讀文章次數', '去紙雕世界次數', '沒讀就猜(1/0)'],
   '題組紀錄': ['時間', '作答序號', '年級', '班級', '座號', '姓名', '年段', '題組', '題組名稱', '題數', '先讀文章秒數', '整關秒數', '第一次就答對', '總嘗試次數', '提示次數', '回去找證據次數', '去紙雕世界次數', '沒讀就猜次數', '離開畫面次數', '當時已蓋章數'],
   '完成名單': ['時間', '作答序號', '年級', '班級', '座號', '姓名', '年段', '證書編號', '總秒數', '先讀文章秒數', '第一次就答對', '題數', '第一次答對率', '回去找證據次數', '總嘗試次數', '提示次數', '已蓋章數'],
-  '學生心得': ['時間', '作答序號', '年級', '班級', '座號', '姓名', '年段', '推薦景點', '推薦原因']
+  '學生心得': ['時間', '作答序號', '年級', '班級', '座號', '姓名', '年段', '推薦景點', '推薦原因'],
+  '學生進度': ['年級', '班級', '座號', '姓名', '印章數', '完成關數', '最後更新', '進度資料（程式用，請勿修改）']
 };
 var OVERVIEW = {
   '學生總覽': "=QUERY('題組紀錄'!A:S,\"select C,D,E,F,G,count(H),sum(J),sum(M),sum(N),sum(O),sum(P),sum(K),sum(L),sum(R),sum(S) where C is not null group by C,D,E,F,G order by C,D,E label count(H) '完成關數', sum(J) '題數', sum(M) '第一次就答對', sum(N) '總嘗試次數', sum(O) '提示次數', sum(P) '回去找證據', sum(K) '先讀文章秒數', sum(L) '總秒數', sum(R) '沒讀就猜', sum(S) '離開畫面'\",1)",
@@ -35,7 +36,7 @@ function dashboard_(ss) {
   sh.setConditionalFormatRules(rules);
   sh.getRange('R1').setValue(DASH_VER).setFontColor('#ffffff');
 }
-var DASH_VER = 'v2';
+var DASH_VER = 'v3';
 function needSetup_(ss) {
   var d = ss.getSheetByName('班級儀表板');
   return !ss.getSheetByName('學生心得') || !d || d.getRange('R1').getValue() !== DASH_VER;
@@ -75,9 +76,15 @@ function num_(v) { var n = Number(v); return isFinite(n) ? n : ''; }
 function doPost(e) {
   try {
     var d = JSON.parse(e.postData.contents);
-    var types = { start: 1, group_start: 1, answer: 1, group_done: 1, finish: 1, reflect: 1 };
+    var types = { start: 1, group_start: 1, answer: 1, group_done: 1, finish: 1, reflect: 1, sync: 1, pull: 1 };
     if (!types[d.type]) return out_({ ok: false, error: 'type' });
     var grade = num_(d.grade), test = grade === 0 ? '測試-' : '';
+    // 換一台 iPad：用「班級座號＋姓名」把自己的印章和闖關進度拿回來（只回進度，不回其他人的資料）
+    if (d.type === 'pull') {
+      var ps = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(test + '學生進度');
+      var hit = ps ? findStudent_(ps, d) : 0;
+      return out_({ ok: true, data: hit ? JSON.parse(ps.getRange(hit, 8).getValue() || '{}') : null });
+    }
     var lock = LockService.getScriptLock(); lock.waitLock(10000);
     try {
       var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -92,6 +99,13 @@ function doPost(e) {
       } else if (d.type === 'finish') {
         var rate = d.questions ? Math.round(num_(d.firstTry) / num_(d.questions) * 100) + '%' : '';
         ss.getSheetByName(test + '完成名單').appendRow(who.concat([clean_(d.certNo, 20), num_(d.totalSec), num_(d.readSec), num_(d.firstTry), num_(d.questions), rate, num_(d.lookbacks), num_(d.attempts), num_(d.hints), num_(d.stamps)]));
+      } else if (d.type === 'sync') {
+        var raw = String(d.data || ''); if (raw.length > 20000) throw new Error('too big');
+        var pd = JSON.parse(raw), sh = ss.getSheetByName(test + '學生進度');
+        var groups = 0; Object.keys(pd.done || {}).forEach(function (b) { groups += Object.keys(pd.done[b] || {}).filter(function (k) { return /^[LMH]\d$/.test(k); }).length; });
+        var row = [grade, num_(d.cls), num_(d.seat), clean_(d.name, 12), Object.keys(pd.stamps || {}).length, groups, new Date(), JSON.stringify(pd)];
+        var at = findStudent_(sh, d);
+        if (at) sh.getRange(at, 1, 1, row.length).setValues([row]); else sh.appendRow(row);
       } else if (d.type === 'reflect') {
         ss.getSheetByName(test + '學生心得').appendRow(who.concat([clean_(d.spot, 20), clean_(d.text, 200)]));
       }
@@ -120,6 +134,14 @@ function doGet(e) {
     return out_({ valid: false });
   }
   return out_({ ok: true, app: '走讀魚鄉閱讀闖關紀錄' });
+}
+function findStudent_(sh, d) {
+  var n = sh.getLastRow(); if (n < 2) return 0;
+  var v = sh.getRange(2, 1, n - 1, 4).getValues(), name = clean_(d.name, 12).replace(/^'/, '');
+  for (var i = 0; i < v.length; i++) {
+    if (num_(v[i][0]) === num_(d.grade) && num_(v[i][1]) === num_(d.cls) && num_(v[i][2]) === num_(d.seat) && String(v[i][3]) === name) return i + 2;
+  }
+  return 0;
 }
 function mask_(n) {
   var s = String(n || '');
