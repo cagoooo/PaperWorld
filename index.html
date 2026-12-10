@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>走讀魚鄉｜石門國小「水與文化」紙雕走讀世界</title>
 <meta name="description" content="把桃園市龍潭區石門國小周邊做成一座立體紙雕世界：跟著剪紙小人走六條年級走讀路線，認識活魚街、客家文化館、石門水庫、三坑老街與清水坑。">
-<meta name="app-version" content="1.10.11">
+<meta name="app-version" content="1.10.12">
 <link rel="canonical" href="https://cagoooo.github.io/PaperWorld/">
 <!-- 社群分享（LINE／Facebook／Threads／X） -->
 <meta property="og:type" content="website">
@@ -14,8 +14,8 @@
 <meta property="og:title" content="走讀魚鄉｜石門國小「水與文化」紙雕走讀世界">
 <meta property="og:description" content="跟著剪紙小人走遍石門國小周邊：認識鄰舍、水庫生態、在地文化，六條年級走讀路線與真實地圖一次看懂。">
 <meta property="og:url" content="https://cagoooo.github.io/PaperWorld/">
-<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.10.11">
-<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.10.11">
+<meta property="og:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.10.12">
+<meta property="og:image:secure_url" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.10.12">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -23,7 +23,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="走讀魚鄉｜石門國小紙雕走讀世界">
 <meta name="twitter:description" content="跟著剪紙小人走六條年級走讀路線：活魚街、客家文化館、石門水庫、三坑老街。">
-<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.10.11">
+<meta name="twitter:image" content="https://cagoooo.github.io/PaperWorld/og.jpg?v=1.10.12">
 <!-- 圖示與 PWA -->
 <meta name="theme-color" content="#c8463a">
 <meta name="apple-mobile-web-app-title" content="走讀魚鄉">
@@ -36,7 +36,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="css/style.css?v=1.10.11">
+<link rel="stylesheet" href="css/style.css?v=1.10.12">
 <script type="importmap">
 { "imports": {
   "three": "./vendor/three/three.module.js",
@@ -212,8 +212,11 @@
           <h3>一個字，三條魚：<b>鱻</b>（ㄒㄧㄢ）</h3>
           <p>三條魚疊在一起的「鱻」，是「鮮」的異體字，代表新鮮、活潑。學校用它當特色課程的名字：</p>
           <ol class="xian__themes"></ol>
-          <h4>三條校園周邊走讀路線</h4>
+          <div class="walknote">
+            <h4><span class="walknote__tag">客庄走讀活動</span> 三條校園周邊走讀路線</h4>
+            <p>⚠️ 這三條是<b>客庄走讀活動</b>的路線，和網站上一到六年級的<b>年級走讀路線</b>不一樣哦</p>
           <ul class="xian__walks"></ul>
+          </div>
           <button class="btn btn--say" type="button" data-say="xian"><span class="ic" aria-hidden="true">🔊</span><span class="lb">念給我聽</span></button>
         </div>
       </div>
@@ -284,7 +287,7 @@
       <div class="timeline">
         <h3>一路走來的脈絡</h3>
         <ol class="tl">
-          <li><b>104–105 學年</b><em>特色學校</em><span>鱻游學海・「ㄏㄨㄚˋ」石門：發展四套主題課程與三條校園周邊走讀路線。</span></li>
+          <li><b>104–105 學年</b><em>特色學校</em><span>鱻游學海・「ㄏㄨㄚˋ」石門：發展四套主題課程與三條校園周邊走讀路線（客庄走讀活動，與一到六年級的年級路線不同）。</span></li>
           <li><b>106 學年</b><em>戶外走讀</em><span>申請教育部戶外教育方案，走讀範圍延伸到石門水庫。</span></li>
           <li><b>106–108 學年</b><em>客庄遊學</em><span>桃園客庄聚落主題遊學：活魚街、石板古道、石門大圳、三坑老街、永福宮。</span></li>
           <li><b>109 學年起</b><em>水與文化</em><span>以水為中心往外擴散，校內做特色課程，校外透過走讀踏入社區。</span></li>
@@ -355,12 +358,12 @@
     <p class="site-credit">Made with <span class="site-credit__heart" aria-label="愛心">❤️</span> by
       <a href="https://cagoooo.github.io/Akai/" target="_blank" rel="noopener noreferrer" class="site-credit__author">阿凱老師</a>
       <span class="footer-school"><span class="footer-dot" aria-hidden="true">・</span>桃園市龍潭區石門國民小學</span></p>
-    <p class="version-tag">v1.10.11</p>
+    <p class="version-tag">v1.10.12</p>
   </div>
 </footer>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script type="module" src="js/main.js?v=1.10.11"></script>
-<script src="js/sw-register.js?v=1.10.11" defer></script>
+<script type="module" src="js/main.js?v=1.10.12"></script>
+<script src="js/sw-register.js?v=1.10.12" defer></script>
 </body>
 </html>

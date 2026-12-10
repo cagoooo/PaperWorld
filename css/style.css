@@ -744,3 +744,5 @@ body.coaching .pop{display:none}
 /* 1.10.11 完成卡片的按鈕：改成兩欄、文字可換行，不再互相疊住 */
 .finish__acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.finish__acts .btn{flex:none;white-space:normal;min-width:0;padding:8px 12px;line-height:1.4;min-height:48px;text-align:center}
 @media (max-width:420px){.finish__acts{grid-template-columns:minmax(0,1fr)}}
+/* 1.10.12 客庄走讀活動路線註記：和年級路線分開 */
+.walknote{margin:6px 0 14px;padding:12px 14px;border:2px dashed #7a8f3c;border-radius:10px;background:#f3f6e2}.walknote h4{margin:0 0 6px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.walknote p{margin:0 0 8px;font-size:.92em}.walknote .xian__walks{margin:0}.walknote__tag{background:#5c7425;color:#fff;border-radius:999px;padding:2px 12px;font-size:.88em;white-space:nowrap}
